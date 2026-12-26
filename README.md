@@ -44,6 +44,14 @@
 ├── cp2k/         # CP2K 高斯基 NAC 计算脚本与输入模板
 │   ├── cp2k_gaussian_nac_parallel.py
 │   ├── cp2k_nac_parallel.sh
+│   ├── cp2k_nac.sh            # 自旋极化示例
+│   ├── stitch_nac_segments.py
+│   ├── stitch_phase_corr.py
+│   ├── make_phase_bridge.py
+│   ├── make_res.sh
+│   ├── namd.py
+│   ├── read-en-diff-vasp.pl
+│   ├── read-nac-vasp.pl
 │   ├── input.inp
 │   ├── variable-cell-nac.md  # 变胞 NAC 的原理与实现要点
 │   ├── workflow.md   # 从轨迹到 NAC 的端到端流程
@@ -66,9 +74,13 @@ $$\langle \psi_i(t) \mid \psi_j(t+\Delta t) \rangle = C_i^\dagger S_{\text{cross
 
 | 文件 | 作用 |
 | --- | --- |
-| `cp2k_gaussian_nac_parallel.py` | 高斯基 time-overlap NAC 主程序，含合并体系构造、V/C 分块 gauge 搬运、MO 相位对齐、活性窗检查 |
-| `cp2k_nac_parallel.sh` | SLURM 驱动脚本，逐帧对提交作业并缓存结果 |
-| `input.inp` | CP2K 模板输入（`RUN_TYPE ENERGY`，通过 `&PRINT / &AO_MATRICES` 输出 AO 重叠矩阵供脚本解析） |
+| `cp2k_gaussian_nac_parallel.py` | 高斯基 time-overlap NAC 主程序，含合并体系构造、全窗口重排或仅校正 MO 相位、活性窗检查 |
+| `cp2k_nac_parallel.sh` | Slurm 驱动脚本，逐帧计算并缓存相邻帧的重叠矩阵 |
+| `cp2k_nac.sh` | 另一套自旋极化参数示例，调用同一 Python 主程序 |
+| `stitch_nac_segments.py`、`make_phase_bridge.py`、`stitch_phase_corr.py` | 为相邻段的共用帧建立轨道映射，从缓存连续重建哈密顿量 |
+| `make_res.sh`、`namd.py` | 从 0 开始建立文件链接，提供两态 PYXAID 输入示例 |
+| `read-en-diff-vasp.pl`、`read-nac-vasp.pl` | 从 res 中提取能级差和耦合，使用从 0 开始的态下标 |
+| `input.inp` | CP2K 模板输入（`RUN_TYPE ENERGY_FORCE`，通过 `&PRINT / &AO_MATRICES` 输出 AO 重叠矩阵供脚本解析） |
 | `variable-cell-nac.md` | 变胞 NAC 的原理说明：局域基组 vs 平面波基组、S 矩阵与 Löwdin 正交化（含推导附录）、cross-time 重叠、相位修正 |
 | `workflow.md` | 从轨迹到 NAC 的端到端流程：增强采样（metaD）→ 路径采样（TPS）→ 机器学习势训练数据配平 → CP2K 逐帧计算 |
 
@@ -94,7 +106,34 @@ python cp2k_gaussian_nac_parallel.py nac --xyz frame.extxyz --frame-t 0 --frame-
 sbatch cp2k_nac_parallel.sh
 ```
 
-> `cp2k_nac_parallel.sh` 顶部的 `FRAMES_DIR`、`SBATCH` 分区名、模块加载与环境变量均为作者所在集群的配置，使用前请替换为你自己的；`BMIN/BMAX` 是活性空间窗口，需覆盖占据前沿（HOMO±5 是常用起点）。
+运行前请在 `cp2k/` 下修改 `input.inp` 中的三个数据文件路径、元素和基组，并在驱动脚本顶部配置 Slurm 分区、`CP2K_ENV`、帧路径、采样步长和轨道窗口。已通过模块加载 CP2K 时可保留空的 `CP2K_ENV`。缓存后处理需要 Python 3、NumPy 和 SciPy。
+
+### 两种态跟踪与分段拼接
+
+默认的 `NAC_SETS` 同时输出两套结果。两者在近简并区可能跟踪到不同的电子态。
+
+| 输出目录 | 轨道处理 |
+| --- | --- |
+| `run_nac/phase_corr/ham_ry` | `perm` 在整个活性窗内做最大重叠指派、近简并簇旋转和相位校正 |
+| `run_nac/phase_corr_noreorder/ham_ry` | `phase` 保留逐帧能量顺序，仅校正符号 |
+
+**版本兼容性**　当前 `wfn-nac` 和拼接脚本按 PYXAID 的约定写出 Ry 单位的 `ham_ry`，虚部为 `−ℏd`。请用新目录重新生成整段输出，避免混用旧文件。重排模式允许跨越占据边界。如需复现 V/C 分块匹配及块间指标，请使用[旧版脚本与配套驱动](https://github.com/wkpahuwkp98/cp2k-nac-fssh/tree/36d67dafc03935cdce077a25f0a0e0c881b65f9b/cp2k)。
+
+单段可直接使用已保存的原始缓存。以下示例假设段目录与脚本位于同一工作目录。
+
+```bash
+python stitch_phase_corr.py --segment seg01/pair_cache/average --track phase --outdir single_phase
+```
+
+多段输入须按时间顺序排列，相邻段共用一帧，保留该帧在两段中的 WFN 和重叠矩阵。各段应使用相同的能带窗口、全局编号、步长和晶胞约定。`frac` 与 `average` 的缓存分开处理。
+
+```bash
+python stitch_nac_segments.py seg01 seg02 --choices average --outdir phase_corr_global
+```
+
+输出为 `phase_corr_global/average/ham_ry` 和 `phase_corr_global/average_noreorder/ham_ry`。自旋极化时分别指定 `--spin 1`、`--spin 2` 并使用不同输出目录。检查拼接日志中的边界警告和共用帧本征值差异。脚本可能在发出警告后继续写文件，遇到异常时先核实相邻帧的来源。
+
+在单独的寿命计算目录中运行 `sh /path/to/make_res.sh /path/to/ham_ry`。每套结果使用独立目录。按实际文件对数设置 `namd.py` 的 `Ham_size` 并相应调整初始时刻。示例的 4001 帧对应 4000 对，活性窗为零基 122–142，PYXAID 中的一基 `[10, 11]` 对应窗口内零基 `[9, 10]`。请核对占据边界、态跟踪方式及时间步长，再在装有 PYXAID 的环境中运行示例。
 
 ## 阅读方式
 

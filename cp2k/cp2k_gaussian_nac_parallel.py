@@ -20,10 +20,13 @@ cp2k_gaussian_nac_parallel.py
 import argparse, os, sys, re, glob, mmap
 import numpy as np
 
+
 _NOTES_MODE = os.environ.get("NAC_NOTES", "once").lower()
 _NOTES_DIR = os.environ.get("NAC_NOTES_DIR", ".nac_notes")
 
+
 def note_once(key, msg):
+
     if _NOTES_MODE == "off":
         return
     if _NOTES_MODE == "full":
@@ -38,17 +41,26 @@ def note_once(key, msg):
         pass
     print(msg)
 
+
 def mo_overlap(C_a, S_cross, C_b):
+
+
     return C_a.conj().T @ S_cross @ C_b
 
+
 def phase_factors(C_0, S_0x, C_x):
+
+
     diag = np.einsum('mi,mn,ni->i', C_0.conj(), S_0x, C_x)
     mag = np.abs(diag)
     mag[mag < 1e-12] = 1e-12
     return diag / mag
 
+
 def nac_gaussian(C_t, C_tdt, S_cross, dt,
                  C_0=None, S_0t=None, S_0tdt=None, gamma=True):
+
+
     pij = mo_overlap(C_t, S_cross, C_tdt)
     pji = mo_overlap(C_tdt, S_cross.T, C_t)
     if C_0 is not None and S_0t is not None and S_0tdt is not None:
@@ -64,6 +76,7 @@ def nac_gaussian(C_t, C_tdt, S_cross, dt,
     else:
         nac = 0.5 * (nac - nac.conj().T)
     return nac
+
 
 def read_extxyz_frame(fn, frame_idx):
     lines = open(fn).read().splitlines()
@@ -83,7 +96,9 @@ def read_extxyz_frame(fn, frame_idx):
         cur += 1; i += 2 + nat
     raise IndexError(f"帧 {frame_idx} 超出范围(共 {cur} 帧)")
 
+
 def pyscf_scf(lat, els, pos, basis, pseudo, xc, verbose=0):
+
     from pyscf.pbc import gto, dft
     cell = gto.Cell()
     cell.atom = [[e, tuple(p)] for e, p in zip(els, pos)]
@@ -97,7 +112,10 @@ def pyscf_scf(lat, els, pos, basis, pseudo, xc, verbose=0):
     mf.kernel()
     return mf.mo_coeff, mf.get_ovlp(), mf.mo_energy, cell
 
+
 def pyscf_cross_overlap(cell_t, cell_tdt):
+
+
     from pyscf.pbc import gto
 
     from pyscf import gto as molgto
@@ -111,6 +129,7 @@ def pyscf_cross_overlap(cell_t, cell_tdt):
         return m
     m_t = to_mol(cell_t); m_tdt = to_mol(cell_tdt)
     return molgto.intor_cross('int1e_ovlp', m_t, m_tdt)
+
 
 def cmd_selftest(a):
     try:
@@ -128,6 +147,7 @@ def cmd_selftest(a):
     print(f"  ‖C†SC − I‖_max = {np.abs(off).max():.2e}  (应 ~1e-10, 证明夹 S 的 MO overlap 正确)")
     print(f"  对比: 若【不】夹 S(照抄平面波点乘) ‖C†C − I‖_max = {np.abs(C.conj().T@C - np.eye(nmo)).max():.2e}"
           f"  (高斯基非正交, 这个【不】是单位阵→证明必须夹 S)")
+
 
 def cmd_nac(a):
     try:
@@ -161,6 +181,7 @@ def cmd_nac(a):
     print("\n  ★ 小测试要看的: (1) selftest 里 C†SC=I 成立; (2) 这里 NAC 反对称; "
           "(3) NAC 量级合理(过渡态附近 ~0.01-0.1/fs)。都成立 → 高斯基 time-overlap 方法在你体系 work。")
 
+
 CP2K_NOTE = r"""
 ────────────────────────────────────────────────────────────────────────
 从你的两个 .wfn 到 NAC —— 缺的那块是 AO overlap 矩阵 S:
@@ -184,7 +205,7 @@ CP2K_NOTE = r"""
         &END
       &END
   解析成 (nao,nao) 的 .npy(可用本文件 parse_cp2k_ao_overlap, 务必核对 S 对称、对角≈1), 然后:
-    python cp2k_gaussian_nac.py wfn-nac --wfn-t R1.wfn --wfn-tdt R2.wfn \
+    python cp2k_gaussian_nac_parallel.py wfn-nac --wfn-t R1.wfn --wfn-tdt R2.wfn \
         --overlap overlap.npy --dt <fs> --bmin <..> --bmax <..>
   脚本自检 ‖C1†S C1 − I‖≈0 —— 不为0说明 S 与 wfn 的 AO 排序没对上(基组/原子顺序不一致)。
 
@@ -198,14 +219,17 @@ CP2K_NOTE = r"""
   盒子大、局域基衰减快时影响有限, 相变大幅变 cell 建议对比看差异。
 
 ⚠ 生产前用 `check` 子命令确认 wfn 是 SCF 收敛的(本征值不能全≈0, 那是未收敛 atomic guess 的
-  特征): `python cp2k_gaussian_nac.py check --wfn xxx.wfn --out xxx.out`。overlap 部分和本征值
+  特征): `python cp2k_gaussian_nac_parallel.py check --wfn xxx.wfn --out xxx.out`。overlap 部分和本征值
   是否合理是两件独立的事——S 算得对不代表 Hvib 对角(能量)就有意义。
 
 生产整条 201 帧轨迹时建议直接用 Libra 的 CP2K+libint2 接口出 C 和 cross-time S, 喂 nac_gaussian()。
 ────────────────────────────────────────────────────────────────────────
 """
 
+
 def read_cp2k_wfn(fn, meta_only=False):
+
+
     from scipy.io import FortranFile
     f = FortranFile(fn, 'r')
     natom, nspin, nao, nset_max, nshell_max = f.read_ints(np.int32)
@@ -227,7 +251,10 @@ def read_cp2k_wfn(fn, meta_only=False):
     f.close()
     return dict(natom=natom, nao=nao, nspin=nspin, spins=spins)
 
+
 def _rowchars(buf, st, nrb, voff, ncol, fw, llen, rows, mcache):
+
+
     dst = np.diff(st)
     if dst.size == 0 or bool((dst == dst[0]).all()):
         Wl = int(dst[0]) if dst.size else int(llen[rows[0]]) + 1
@@ -244,9 +271,13 @@ def _rowchars(buf, st, nrb, voff, ncol, fw, llen, rows, mcache):
         mcache[key] = mk
     return buf[st[0]:st[0] + L][mk[0]].reshape(nrb, ncol * fw)
 
+
 _FW_W = {}
 
+
 def _fw_atof(ch, fw, dp, ndec):
+
+
     if dp + ndec > 15:
         return np.fromstring(ch.tobytes().decode('ascii', 'replace'), sep=' ')
     key = (fw, dp, ndec)
@@ -265,7 +296,10 @@ def _fw_atof(ch, fw, dp, ndec):
     v = (dig @ wint) / scale
     return np.where((f == 45).any(axis=1), -v, v)
 
+
 def _parse_worker(args):
+
+
     (fn, pos, hard_end, todo, p_dot, voff, fw, dp, ndec, dim, m, n_half, shm_name) = args
     from multiprocessing import shared_memory
     shm = shared_memory.SharedMemory(name=shm_name)
@@ -310,15 +344,22 @@ def _parse_worker(args):
                 S[np.ix_(rr, cba)] = vals
                 filled += nrb * ncol
 
+
     shm.close()
     return filled
 
+
 def _cache_path(fn, tag):
+
+
     st = os.stat(fn)
     return f"{fn}.__S{tag}_{st.st_size}_{int(st.st_mtime)}.npy"
 
+
 def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
                           allow_incomplete=False, cross_of=None, cross_hint=None):
+
+
     use_cache = os.environ.get("NAC_CACHE", "on").lower() != "off"
 
     tag = f"x{cross_of or cross_hint}" if (cross_of or cross_hint) else "f"
@@ -347,12 +388,14 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
         seg = mm[pos:hard_end]
         mm.close()
 
+
     buf = np.frombuffer(seg, dtype=np.uint8)
     ends = np.flatnonzero(buf == 10)
     if ends.size == 0:
         sys.exit(f"✗ {fn}: OVERLAP MATRIX 段里一行都没有?")
     lstart = np.concatenate(([0], ends[:-1] + 1))
     llen = ends - lstart
+
 
     p_dot = -1
     for k in range(min(3000, len(ends))):
@@ -365,7 +408,9 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
     is_data = (llen > p_dot) & (probe == 46)
     is_blank = llen == 0
 
+
     def _chain(cand_idx):
+
         hs = []; nx = 0
         for hi in cand_idx:
             t = seg[lstart[hi]:ends[hi]].split()
@@ -379,6 +424,7 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
             hs.append((int(hi), np.array(cb)))
             nx = cb[-1] + 1
         return hs, nx
+
 
     lastc = buf[np.maximum(ends - 1, 0)]
     strict = np.flatnonzero((~is_data) & (~is_blank) & (lastc >= 48) & (lastc <= 57))
@@ -395,6 +441,7 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
     n_half = cross_of
     m = cross_of if cross_of else nao
 
+
     d0 = int(np.flatnonzero(is_data)[0])
     fl = seg[lstart[d0]:ends[d0]]
     dots = [ii for ii, c in enumerate(fl) if c == 46]
@@ -410,11 +457,14 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
     mcache = {}
 
     def _rows_of(i):
+
+
         h0 = heads[i][0]
         h1 = heads[i + 1][0] if i + 1 < len(heads) else len(ends)
         lo = int(np.searchsorted(dat, h0, 'right'))
         up = int(np.searchsorted(dat, h1, 'left'))
         return dat[lo:up][:dim]
+
 
     njobs = int(os.environ.get("NAC_JOBS", "1"))
     if fixed and njobs > 1 and len(heads) >= 4 * njobs:
@@ -448,6 +498,7 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
             print(f"  ⚠ 并行解析失败({e}) → 退回单进程(结果不受影响)")
             S = np.zeros((m, m)); rowcnt[:] = 0
 
+
     for i, (hi, col_block) in enumerate(heads):
         if cross_of and int(col_block.max()) < n_half:
             continue
@@ -479,6 +530,7 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
                                  sep=' ').reshape(nrb, ncol)
         if n_half:
 
+
             csel = col_block >= n_half
             keep = rr < n_half
             if csel.any() and keep.any():
@@ -488,6 +540,7 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
             ok_ = (rr >= 0) & (rr < m)
             S[np.ix_(rr[ok_], col_block)] = vals[ok_]
             np.add.at(rowcnt, rr[ok_], ncol)
+
 
     need = m * m
     got = int(rowcnt.sum())
@@ -510,7 +563,10 @@ def parse_cp2k_ao_overlap(fn, nao=None, occurrence=-1, header="OVERLAP MATRIX",
             pass
     return S
 
+
 def read_cp2k_coords(fn, header="ATOMIC COORDINATES IN ANGSTROM"):
+
+
     text = open(fn).read().splitlines()
     i = 0
     while i < len(text) and header not in text[i]:
@@ -531,7 +587,10 @@ def read_cp2k_coords(fn, header="ATOMIC COORDINATES IN ANGSTROM"):
             break
     return els, np.array(xyz)
 
+
 def read_cp2k_cell(fn):
+
+
     a = b = c = None
     for ln in open(fn):
         t = ln.split()
@@ -545,7 +604,10 @@ def read_cp2k_cell(fn):
         return np.array([a, b, c])
     return None
 
+
 def diag_overlap_health(pij, eig_t=None, bmin=0, label="", thresh=0.9, show_worst=6, verbose=True):
+
+
     d = np.abs(np.diag(pij))
     bad = np.where(d < thresh)[0]
     if not verbose:
@@ -571,111 +633,72 @@ def diag_overlap_health(pij, eig_t=None, bmin=0, label="", thresh=0.9, show_wors
               "到 gap 更大的孤立态。")
     return d
 
-def manifold_slices(nwin, nocc_active):
-    if not (0 < int(nocc_active) < int(nwin)):
-        raise ValueError(f"invalid nocc_active={nocc_active} for nwin={nwin}")
-    return (slice(0, int(nocc_active)), slice(int(nocc_active), int(nwin)))
 
-def _perm_respects_manifolds(P, nocc_active):
-    P = np.asarray(P, dtype=int)
-    n = len(P); nv = int(nocc_active)
-    return (np.all(P[:nv] < nv) and np.all(P[nv:] >= nv)
-            and np.array_equal(np.sort(P), np.arange(n)))
+def load_gauge(a, perm_file, pair_idx, nwin, e_t):
 
-def block_hungarian(O, nocc_active):
-    from scipy.optimize import linear_sum_assignment
-    O = np.asarray(O)
-    n = O.shape[0]
-    if O.shape != (n, n):
-        raise ValueError("block_hungarian requires square O")
-    Q = np.arange(n, dtype=int)
-    for sl in manifold_slices(n, nocc_active):
-        rows = np.arange(sl.start, sl.stop)
-        sub = O[np.ix_(rows, rows)]
-        qloc = linear_sum_assignment(-(np.abs(sub) ** 2))[1]
-        Q[rows] = rows[qloc]
-    return Q
 
-def degen_clusters_by_manifold(e_slot_ev, nocc_active, threshold_ev):
-    e = np.asarray(e_slot_ev, dtype=float)
-    n = len(e)
-    out = []
-    for sl in manifold_slices(n, nocc_active):
-        ids = np.arange(sl.start, sl.stop)
-        if len(ids) == 0:
-            continue
-        sube = e[ids]
-        adj = np.abs(sube[:, None] - sube[None, :]) < float(threshold_ev)
-        seen = np.zeros(len(ids), bool)
-        for kk in range(len(ids)):
-            if seen[kk]:
-                continue
-            stack = [kk]; comp = []
-            while stack:
-                u = stack.pop()
-                if seen[u]:
-                    continue
-                seen[u] = True
-                comp.append(int(ids[u]))
-                stack.extend(np.where(adj[u] & ~seen)[0].tolist())
-            out.append(sorted(comp))
-    return out
+    P, G = np.arange(nwin), np.eye(nwin)
+    if pair_idx is None:
+        return P, G
+    mp = os.path.join(a.outdir, "ham_ry", f"0_Ham_{pair_idx - 1}.meta.npz")
+    if pair_idx > 0 and os.path.isfile(mp):
+        z = np.load(mp)
+        if {'Q', 'G_out', 'e_tdt_h', 'bmin', 'bmax'} <= set(z.files) and \
+                (int(z['bmin']), int(z['bmax'])) == (a.bmin, a.bmax):
 
-def offdiag_max(A):
-    A = np.asarray(A)
-    if A.size == 0:
-        return 0.0
-    B = A.copy()
-    np.fill_diagonal(B, 0)
-    return float(np.max(np.abs(B)))
+            de = np.abs(z['e_tdt_h'] - e_t).max() * 27211.386245988
+            if de == 0:
+                return z['Q'].astype(int), z['G_out'].astype(float)
+            print(f"  ⚠ 第 {pair_idx} 对左帧的波函数不是上一对用的那一份(本征值差 {de:.1e} meV) → 规范从本对重新起算。"
+                  + ("\n  ⚠★ 差这么大不是 SCF 重跑, 是用错了帧(旧脚本续跑时会发生): 本对 NAC 不可信, "
+                     "请删掉它在 pair_cache 里的 npz 和 ham_ry 里的三个文件再续跑。" if de > 1.0 else ""))
+            return P, G
+    if os.path.isfile(perm_file):
+        try:
+            raw = open(perm_file).read().split()
+            if int(raw[0]) == pair_idx - 1:
+                g = raw[1 + nwin:]
+                return np.array(raw[1:1 + nwin], int), \
+                    (np.array(g, float).reshape(nwin, nwin) if len(g) == nwin * nwin else G)
+            print(f"  ⚠ 规范链接不上(记录停在第 {raw[0]} 对, 这次是第 {pair_idx} 对) → 从本对重新起算。")
+        except Exception:
+            pass
+    return P, G
 
-def vc_block_metrics(nac, Hel_eV, nocc_active):
-    HBAR_EVFS = 0.6582119569
-    n = nac.shape[0]; nv = int(nocc_active)
-    V = slice(0, nv); C = slice(nv, n)
-    hd = HBAR_EVFS * np.asarray(nac)
-    vc = hd[V, C]
-    vv = hd[V, V]
-    cc = hd[C, C]
-    return {
-        "nvalence": nv,
-        "nconduction": n - nv,
-        "VC_hbar_d_frobenius_eV": float(np.linalg.norm(vc)),
-        "VC_hbar_d_rms_eV": float(np.sqrt(np.mean(np.abs(vc)**2))) if vc.size else 0.0,
-        "VC_hbar_d_max_eV": float(np.max(np.abs(vc))) if vc.size else 0.0,
-        "VV_hbar_d_frobenius_eV": float(np.linalg.norm(vv)),
-        "CC_hbar_d_frobenius_eV": float(np.linalg.norm(cc)),
-        "Hel_offdiag_max_eV": offdiag_max(Hel_eV),
-        "Hel_VC_max_eV": float(np.max(np.abs(np.asarray(Hel_eV)[V, C]))) if vc.size else 0.0,
-    }
 
-def write_pyxaid_ham_v3(outdir, pair_idx, Hel_eV, nac, metadata=None):
+def write_ham_ry(outdir, pair, H_ev, nac, meta):
+
+
     RY = 13.60569253
-    HBAR_EVFS = 0.6582119569
-    outdir = os.path.abspath(outdir)
-    hdir = os.path.join(outdir, "ham_ry")
-    os.makedirs(hdir, exist_ok=True)
-    Hel_eV = np.asarray(Hel_eV, dtype=float)
-    nac = np.asarray(nac, dtype=float)
-    X = -HBAR_EVFS * nac
-    ham_re = Hel_eV / RY
-    ham_im = (-1.0 / RY) * X
-    np.fill_diagonal(ham_im, 0.0)
-    np.savetxt(os.path.join(hdir, f"0_Ham_{pair_idx}_re"), ham_re, fmt="%15.10f")
-    np.savetxt(os.path.join(hdir, f"0_Ham_{pair_idx}_im"), ham_im, fmt="%15.10f")
+    hdir = os.path.join(outdir, "ham_ry"); os.makedirs(hdir, exist_ok=True)
+    base = os.path.join(hdir, f"0_Ham_{pair}"); tmp = f"{base}.tmp{os.getpid()}"
+    H_im = -0.6582119569 * nac / RY
+    np.fill_diagonal(H_im, 0.0)
+    for sfx, M in (("_re", H_ev / RY), ("_im", H_im)):
+        np.savetxt(tmp, M, fmt="%15.10f"); os.replace(tmp, base + sfx)
+    np.savez(tmp + ".npz", pair=pair, **meta); os.replace(tmp + ".npz", base + ".meta.npz")
 
-    md = {} if metadata is None else dict(metadata)
-    md.update({
-        "format_version": np.array("V3_neardeg_full_Hel"),
-        "pair": np.int64(pair_idx),
-        "Hel_eV": Hel_eV,
-        "nac_1_per_fs": nac,
-        "X_minus_hbar_d_eV": X,
-    })
-    np.savez(os.path.join(hdir, f"0_Ham_{pair_idx}.meta.npz"), **md)
-    return ham_re, ham_im, X
+
+def pair_from_cache(a):
+
+
+    z = np.load(a.from_cache)
+    got = (int(z['bmin']), int(z['bmax']), int(z['ispin']), float(z['dt_fs']))
+    want = (a.bmin, a.bmax, a.ispin, a.dt)
+    if got != want:
+        sys.exit(f"✗ {a.from_cache} 是用 (bmin,bmax,ispin,dt)={got} 算的, 现在要的是 {want}。"
+                 " 改了窗口/步长请换一个目录, 或先移走 pair_cache 和 run_nac。")
+    e1 = np.full(a.bmax + 1, np.nan); e2 = e1.copy()
+    e1[a.bmin:] = z['e_t_h']; e2[a.bmin:] = z['e_tdt_h']
+    I = np.eye(a.bmax - a.bmin + 1)
+    return I, np.array(z['O_raw'], float), I, e1, e2
+
 
 def cmd_wfn_nac(a):
+    if a.from_cache:
+        return wfn_nac_core(a, *pair_from_cache(a))
+    if not (a.wfn_t and a.wfn_tdt and a.overlap):
+        sys.exit("✗ wfn-nac 需要 --wfn-t/--wfn-tdt/--overlap, 或者只给 --from-cache")
     w1 = read_cp2k_wfn(a.wfn_t)
     w2 = read_cp2k_wfn(a.wfn_tdt)
     if a.terse:
@@ -693,9 +716,11 @@ def cmd_wfn_nac(a):
     C1 = w1['spins'][isp]['C']; C2 = w2['spins'][isp]['C']
     nao = w1['nao']
 
+
     if a.overlap.endswith('.npy'):
         S = np.load(a.overlap)
     else:
+
 
         S = parse_cp2k_ao_overlap(a.overlap, nao=None, cross_hint=nao,
                                   allow_incomplete=getattr(a, 'allow_incomplete', False))
@@ -708,6 +733,7 @@ def cmd_wfn_nac(a):
             sys.exit(f"✗ {a.overlap}: 合并 S 的【跨时非对角块全是 0】 → 这不可能(相邻帧的基函数必然有交叠)。"
                      f" 多半是 out 被截断, 或 OVERLAP MATRIX 段没打全。")
     assert S.shape == (nao, nao), f"overlap 形状 {S.shape} 应为 ({nao},{nao}) 或 ({2*nao},{2*nao})"
+
 
     sym = np.abs(S - S.T).max()
     CtSC = mo_overlap(C1, S if sym < 1e-6 else 0.5 * (S + S.T), C1)
@@ -728,39 +754,31 @@ def cmd_wfn_nac(a):
     nwin = bmax - bmin + 1
     e1 = w1['spins'][isp]['eig']; e2 = w2['spins'][isp]['eig']
 
-    ifr1, _ = occ_frontier(w1['spins'][isp])
-    ifr2, _ = occ_frontier(w2['spins'][isp])
-    if not (bmin <= ifr1 < bmax):
-        where = "完全在 HOMO 之下(深价带)" if bmax <= ifr1 else "完全在 LUMO 之上(高激发态)"
+
+    ifr, _ = occ_frontier(w1['spins'][isp])
+    if not (bmin <= ifr < bmax):
+        where = "完全在 HOMO 之下(深价带)" if bmax <= ifr else "完全在 LUMO 之上(高激发态)"
         msg = (f"✗ 活性窗 [{bmin}..{bmax}](0基, 共{nwin}个态) 【没有骑在占据前沿上】!\n"
-               f"  本帧整数占据 HOMO = band {ifr1}(0基) = MO{ifr1+1}(1基); LUMO = band {ifr1+1}。\n"
-               f"  你的窗口{where} → 窗内没有带边, NAC/Hvib 与带边复合无关。\n"
-               f"  ★ 建议 BMIN={max(ifr1-5,0)}  BMAX={ifr1+5}  (HOMO±5)\n"
-               f"  (确实研究非带边窗口才用 --allow-window-off 放行。)")
+               f"  本帧整数占据 HOMO = band {ifr}(0基) = MO{ifr+1}(1基); LUMO = band {ifr+1}。\n"
+               f"  你的窗口{where} → 窗内没有带边, NAC/Hvib 与非辐射复合无关。\n"
+               f"  ★ 建议 BMIN={max(ifr-5,0)}  BMAX={ifr+5}  (HOMO±5)\n"
+               f"  (确实要研究非带边窗口——如热载流子在导带内弛豫——才用 --allow-window-off 放行。)")
         if not getattr(a, 'allow_window_off', False):
             sys.exit(msg)
         print(msg.replace("✗", "⚠"))
-    if ifr1 != ifr2:
-        sys.exit(f"✗ 相邻两帧整数占据前沿不一致: HOMO(t)={ifr1}, HOMO(t+dt)={ifr2}。"
-                 " V/C manifold 边界不能安全定义; 请先检查 SCF/电子数/自旋。")
-    nocc_active = ifr1 - bmin + 1
-    if not (0 < nocc_active < nwin):
-        sys.exit(f"✗ active-space V/C split invalid: nocc_active={nocc_active}, nwin={nwin}")
-    note_once("vc_split",
-              f"  V3 manifold split: active slots 0..{nocc_active-1}=valence, "
-              f"{nocc_active}..{nwin-1}=conduction; Hungarian/Procrustes 永不跨 gap。")
+    wfn_nac_core(a, C1[:, bmin:bmax + 1], S, C2[:, bmin:bmax + 1], e1, e2)
 
-    C1w = C1[:, bmin:bmax + 1]
-    C2w = C2[:, bmin:bmax + 1]
-    Ct = C1w.copy()
-    Cd = C2w.copy()
+
+def wfn_nac_core(a, Ct, S, Cd, e1, e2):
+
+    bmin, bmax = a.bmin, a.bmax
+    nwin = bmax - bmin + 1
+
 
     O_raw = mo_overlap(Ct, S, Cd)
     d_before = np.abs(np.diag(O_raw))
     diag_overlap_health(O_raw, eig_t=e1, bmin=bmin, label="wfn-nac", verbose=not a.terse)
-
-    P = np.arange(nwin)
-    Q = np.arange(nwin)
+    P = np.arange(nwin); Q = np.arange(nwin); nswap = 0
     G_prev = np.eye(nwin)
     G_new = np.eye(nwin)
     nproc = 0
@@ -768,80 +786,67 @@ def cmd_wfn_nac(a):
     perm_file = os.path.join(a.outdir, f"track_perm.spin{a.ispin}.txt")
     pair_idx = int(a.legacy_tag) if (a.legacy_tag and str(a.legacy_tag).isdigit()) else None
 
+
     cache_dir = os.environ.get("NAC_PAIR_CACHE_DIR", "").strip()
-    if cache_dir and pair_idx is not None:
+    if cache_dir and pair_idx is not None and not a.from_cache:
         os.makedirs(cache_dir, exist_ok=True)
         cache_path = os.path.join(cache_dir, f"pair_{pair_idx:06d}.spin{a.ispin}.npz")
         tmp_path = cache_path + f".tmp.{os.getpid()}.npz"
         np.savez(
             tmp_path,
-            format_version=np.array("V3_neardeg_raw_pair"),
             pair=np.int64(pair_idx),
             ispin=np.int64(a.ispin),
             bmin=np.int64(bmin),
             bmax=np.int64(bmax),
-            nocc_active=np.int64(nocc_active),
             dt_fs=np.float64(a.dt),
             O_raw=np.asarray(O_raw, dtype=np.float64),
             e_t_h=np.asarray(e1[bmin:bmax + 1], dtype=np.float64),
             e_tdt_h=np.asarray(e2[bmin:bmax + 1], dtype=np.float64),
         )
         os.replace(tmp_path, cache_path)
-        note_once("raw_pair_cache_v3",
-                  f"  V3 raw-pair cache: {cache_dir}/pair_XXXXXX.spin{a.ispin}.npz "
-                  f"(含 nocc_active={nocc_active}, 用于全局 segment stitch)")
+        note_once("raw_pair_cache",
+                  f"  raw-pair cache: {cache_dir}/pair_XXXXXX.spin{a.ispin}.npz "
+                  f"(仅活性空间 O_raw+eig, 用于多段并行后全局 phase stitch)")
 
-    if track == 'perm':
+
+    if track != 'none':
         os.makedirs(a.outdir, exist_ok=True)
-        prev_pair = None
-        if os.path.isfile(perm_file):
-            try:
-                raw = open(perm_file).read().split()
-                prev_pair = int(raw[0])
-                cand = np.array(raw[1:1 + nwin], dtype=int)
-                if cand.size == nwin:
-                    P = cand
-                gtok = raw[1 + nwin:]
-                if len(gtok) == nwin * nwin:
-                    G_prev = np.array(gtok, dtype=float).reshape(nwin, nwin)
-                elif len(gtok) == 0:
-                    note_once("gauge_legacy",
-                              "  提示: track_perm 是老格式(只有置换) → 本对按单位规范起算。")
-            except Exception:
-                pass
+        P, G_prev = load_gauge(a, perm_file, pair_idx, nwin, e1[bmin:bmax + 1])
+        if track == 'phase' and not np.array_equal(P, np.arange(nwin)):
+            sys.exit(f"✗ --track phase, 但 {a.outdir} 里上一对是换过序的 → 这个目录属于重排那一套, 不能混用。")
 
-        if pair_idx is not None and prev_pair is not None and pair_idx != prev_pair + 1:
-            if pair_idx == 1:
-                P = np.arange(nwin); G_prev = np.eye(nwin)
-            else:
-                print(f"  ⚠ 态跟踪链不连续(上次第 {prev_pair} 对, 这次第 {pair_idx} 对)。"
-                      f" 分段并行生产请最终使用 stitch_nac_segments.py 的全局结果。")
 
-        if not _perm_respects_manifolds(P, nocc_active):
-            sys.exit(f"✗ 继承的 permutation 跨越了 V/C gap: P={P.tolist()}。"
-                     f" 删除旧 {perm_file} 后重跑本段，或使用 V3 global stitch。")
-        cross_g = max(np.max(np.abs(G_prev[:nocc_active, nocc_active:])),
-                      np.max(np.abs(G_prev[nocc_active:, :nocc_active])))
-        if cross_g > 1e-8:
-            sys.exit(f"✗ 继承的 gauge matrix 含 V/C 跨块旋转(max={cross_g:.3e})。"
-                     f" 这是旧版 tracking 产物，不能用于 V3；删除 {perm_file} 后重跑。")
-
-        Ct = C1w[:, P] @ G_prev
-        O = mo_overlap(Ct, S, C2w)
-
-        Q = block_hungarian(O, nocc_active)
-        Cd = C2w[:, Q]
-        d_hung = np.abs(np.diag(mo_overlap(Ct, S, Cd)))
+        Ct = Ct[:, P] @ G_prev
+        if track == 'perm':
+            from scipy.optimize import linear_sum_assignment
+            O = mo_overlap(Ct, S, Cd)
+            Q = linear_sum_assignment(-(O ** 2))[1]
         nswap = int((Q != P).sum())
-        gtag = "单位" if np.allclose(G_prev, np.eye(nwin)) else "继承"
-        print(f"  V3 block-Hungarian: {nswap}/{nwin} slots 重排 (t规范:{gtag}); "
-              f"min|Oii| {d_before.min():.3f} → {d_hung.min():.3f}; "
-              f"V={nocc_active}, C={nwin-nocc_active}")
+        Cd = Cd[:, Q]
+        d_after = np.abs(np.diag(mo_overlap(Ct, S, Cd)))
+        gtag = "单位" if np.allclose(G_prev, np.eye(nwin)) else "继承自上一对"
+        how = f"Hungarian 匹配, {nswap}/{nwin} 个态换序" if track == 'perm' else "不重排(槽位=能带序号)"
+        print(f"  态跟踪: {how} (帧t规范: {gtag}); "
+              f"|<i(t)|i(t+dt)>| 匹配前 min={d_before.min():.3f} → 匹配后 min={d_after.min():.3f}")
 
-        if not getattr(a, 'no_procrustes', False):
-            e_slot_ev = e1[bmin:bmax + 1][P] * 27.211386245988
+
+        if track == 'perm' and not a.no_procrustes:
+            H2EV_ = 27.211386245988
+            e_slot = e1[bmin:bmax + 1][P] * H2EV_
             thr = getattr(a, 'degen_thresh', 0.050)
-            clusters = degen_clusters_by_manifold(e_slot_ev, nocc_active, thr)
+            adj = np.abs(e_slot[:, None] - e_slot[None, :]) < thr
+            seen = np.zeros(nwin, bool); clusters = []
+            for k in range(nwin):
+                if seen[k]:
+                    continue
+                stack, comp = [k], []
+                while stack:
+                    u = stack.pop()
+                    if seen[u]:
+                        continue
+                    seen[u] = True; comp.append(u)
+                    stack.extend(np.where(adj[u] & ~seen)[0].tolist())
+                clusters.append(sorted(comp))
             dnow = np.abs(np.diag(mo_overlap(Ct, S, Cd)))
             done = []
             for cl in clusters:
@@ -851,129 +856,120 @@ def cmd_wfn_nac(a):
                     continue
                 O_sub = mo_overlap(Ct[:, cl], S, Cd[:, cl])
                 U_, _, Vt_ = np.linalg.svd(O_sub)
-                R = Vt_.T @ U_.T
-                G_new[np.ix_(cl, cl)] = R
-                nproc += 1
-                done.append(cl)
+                G_new[np.ix_(cl, cl)] = Vt_.T @ U_.T
+                nproc += 1; done.append(cl)
             if nproc:
                 Cd = Cd @ G_new
                 d_pro = np.abs(np.diag(mo_overlap(Ct, S, Cd)))
-                print(f"  V3 same-manifold Procrustes: {nproc} clusters "
-                      f"(ΔE<{thr*1000:.0f} meV, slots={done}); "
-                      f"min|Oii| {dnow.min():.3f} → {d_pro.min():.3f}")
+                print(f"  简并簇 Procrustes: {nproc} 个簇做了子空间对齐(能隙<{thr*1000:.0f} meV, "
+                      f"槽位 {done}); |O_ii| min {dnow.min():.3f} → {d_pro.min():.3f}")
     else:
-        print("  态跟踪: 关闭(--track none)，按原始 KS index；仅建议作为 raw baseline。")
+        print(f"  态跟踪: 【关闭】(--track none) → 按下标硬配对, 近简并处会出假 NAC")
+
 
     if a.no_phase:
+        print("  相位: 【未校正】(raw, 对应 Fortran ovlap_NORM_OS 的 normal)")
         ph = np.ones(nwin)
-        print("  相位: 未校正(raw baseline)")
     else:
         diag = np.diag(mo_overlap(Ct, S, Cd))
         ph = np.sign(diag.real)
         ph[ph == 0] = 1.0
         Cd = Cd * ph[None, :]
-        print(f"  相位: 已校正，翻转 {(ph < 0).sum()}/{nwin} 个态")
+        nflip = int((ph < 0).sum())
+        print(f"  相位: 【已校正】(翻转 {nflip}/{len(ph)} 个态符号; 在态跟踪/Procrustes【之后】做)")
 
-    if track == 'perm':
-        G_out = G_new * ph[None, :]
+
+    G_out = G_new * ph[None, :]
+    if track != 'none':
         with open(perm_file, 'w') as fh:
             fh.write(f"{pair_idx if pair_idx is not None else 0}\n")
             fh.write(" ".join(map(str, Q)) + "\n")
             fh.write(" ".join(f"{v:.16e}" for v in G_out.ravel()) + "\n")
-    else:
 
-        G_out = np.eye(nwin) * ph[None, :]
-
-    O_final = mo_overlap(Ct, S, Cd)
-    d_fin = np.abs(np.diag(O_final))
-    if np.sum(d_fin < 0.8):
-        worst = np.argsort(d_fin)[:3]
-        print(f"  ⚠ V3 对齐后仍有 {int(np.sum(d_fin<0.8))}/{nwin} 个态 |Oii|<0.8; "
-              f"worst slots={worst.tolist()} values={[float(d_fin[k]) for k in worst]}。"
-              " 建议检查 dt / degen threshold / active window。")
+        d_fin = np.abs(np.diag(mo_overlap(Ct, S, Cd)))
+        nrot = int((d_fin < 0.8).sum())
+        if nrot and track == 'phase':
+            print(f"    本步有能级交叉: {nrot}/{nwin} 个态 |O_ii|<0.8。不重排时交叉两态之间的 |ħd| 会到 ħ/dt 量级, 属定义使然。")
+        elif nrot:
+            worst = np.argsort(d_fin)[:3]
+            print(f"    ⚠★ 三层对齐后仍有 {nrot}/{nwin} 个态 |O_ii|<0.8(最差槽位 {list(worst)}: "
+                  f"{', '.join(f'{d_fin[k]:.2f}' for k in worst)})。\n"
+                  f"       置换和簇内 Procrustes 都修不动 → 该簇的混合超出了单步可对齐的范围。\n"
+                  f"       出路: ① 缩短 dt(当前 {a.dt} fs; 两态能隙 ΔE 对应的混合时标 ~ħ/ΔE);\n"
+                  f"             ② 放宽 --degen-thresh(当前 "
+                  f"{getattr(a,'degen_thresh',0.050)*1000:.0f} meV)把该簇整体纳入同一个子空间;\n"
+                  f"             ③ 收窄活性窗, 避开这簇密集态。\n"
+                  f"       在此之前, 这些态对上的 NAC 数值不可信。")
 
     nac = nac_gaussian(Ct, Cd, S, a.dt, gamma=True)
 
-    E1raw = np.diag(e1[bmin:bmax + 1][P])
-    E2raw = np.diag(e2[bmin:bmax + 1][Q])
-    if track == 'perm':
-        Ht_h = G_prev.T @ E1raw @ G_prev
-        Htdt_h = G_out.T @ E2raw @ G_out
-    else:
-        Ht_h = E1raw
-        Htdt_h = G_out.T @ E2raw @ G_out
-    Hel_h = 0.5 * (Ht_h + Htdt_h)
-    Hel_h = 0.5 * (Hel_h + Hel_h.T)
-    Hel_eV = Hel_h * 27.211386245988
-    ent_eV = np.diag(Hel_eV).copy()
 
-    if np.abs(Hel_h).max() < 1e-8:
-        print("  ⚠ 本征值≈0: WFN 可能不是收敛后的物理解；NAC可算但 Hamiltonian 能量无意义。")
+    H_el = 0.5 * (G_prev.T @ np.diag(e1[bmin:bmax + 1][P]) @ G_prev
+                  + G_out.T @ np.diag(e2[bmin:bmax + 1][Q]) @ G_out)
+    ent = np.diag(H_el).copy()
+    if np.abs(ent).max() < 1e-8:
+        print("  ⚠ 本征值≈0: 这两个 wfn 像是未收敛(atomic guess)。NAC 能算但 Hvib 对角(能量)无意义,"
+              " 生产前请用【SCF 收敛后】的 wfn。")
 
-    print(f"  active {bmin}..{bmax}: max|NAC offdiag|="
-          f"{offdiag_max(nac):.4e}/fs, anti-sym err={np.abs(nac+nac.T).max():.2e}; "
-          f"max|Hel offdiag|={offdiag_max(Hel_eV)*1000:.3f} meV")
-
+    print(f"{'' if a.terse else chr(10)}  活性 band {bmin}..{bmax}: NAC 最大|off-diag|={np.abs(nac-np.diag(np.diag(nac))).max():.4e}/fs, "
+          f"‖nac+nacᵀ‖={np.abs(nac+nac.T).max():.2e}")
     os.makedirs(a.outdir, exist_ok=True)
+    H2EV = 27.211386245988
+    HBAR_EVFS = 0.6582119569
+    ent_eV = ent * H2EV
     np.savetxt(os.path.join(a.outdir, "eig.txt"), ent_eV[np.newaxis, :], fmt="%.8e")
     np.savetxt(os.path.join(a.outdir, "nac2_re.txt"), nac.flatten()[np.newaxis, :], fmt="%.6e")
     np.savetxt(os.path.join(a.outdir, "nac2_im.txt"), np.zeros_like(nac).flatten()[np.newaxis, :], fmt="%.6e")
 
-    HBAR_EVFS = 0.6582119569
-    X = -HBAR_EVFS * nac
 
-    dE_diag = np.abs(ent_eV[:, None] - ent_eV[None, :]) + np.eye(nwin) * 1e9
-    ratio = np.abs(X) / dE_diag
-    iu = np.triu_indices(nwin, 1)
-    if iu[0].size and np.max(ratio[iu]) > 1.0:
-        k = np.argmax(ratio[iu]); ii, jj = iu[0][k], iu[1][k]
-        print(f"  ⚠ strong-coupling/tracking diagnostic: max |ħd|/|ΔE_diag|="
-              f"{ratio[ii,jj]:.2f} at slots {ii}-{jj} "
-              f"(|ħd|={abs(X[ii,jj])*1000:.1f} meV, ΔE_diag={dE_diag[ii,jj]*1000:.1f} meV). "
-              "这可能是真实强非绝热区，也可能是 tracking/dt 问题；不要据此自动删除。")
+    X = nac * (-HBAR_EVFS)
 
-    tag = a.legacy_tag if a.legacy_tag else "0001"
-    real_iv = np.zeros((nwin, 2*nwin))
-    real_iv[:, 0::2] = X
-    np.savetxt(os.path.join(a.outdir, f"real{tag}"), real_iv, fmt="%.6e")
-    with open(os.path.join(a.outdir, "energy_by_band"), "w") as fh:
-        fh.write("  ".join(f"{e:12.6f}" for e in ent_eV) + "\n")
-    np.savetxt(os.path.join(a.outdir, f"electronic_ham_eV.{tag}.txt"),
-               Hel_eV, fmt="%15.10f")
+
+    dE = np.abs(ent_eV[:, None] - ent_eV[None, :]) + np.eye(len(ent_eV)) * 1e9
+    ratio = np.abs(X) / dE
+    iu_ = np.triu_indices(len(ent_eV), 1)
+    nbad = int((ratio[iu_] > 1.0).sum())
+    if nbad and track != 'phase':
+        k = np.argmax(ratio[iu_]); i_, j_ = iu_[0][k], iu_[1][k]
+        print(f"  ⚠★ 物理性自检: {nbad} 个态对的 |ħd| > |ΔE|(最坏: 槽位{i_}-{j_}, "
+              f"|ħd|={abs(X[i_,j_])*1000:.1f} meV vs ΔE={dE[i_,j_]*1000:.1f} meV, "
+              f"{ratio[i_,j_]:.0f}×)。这几乎肯定是近简并态没辨认对造成的假耦合, 不是真物理。")
+    nwin_ = X.shape[0]
 
     with open(os.path.join(a.outdir, f"track_index.spin{a.ispin}.txt"), "w") as fh:
-        fh.write("# slot MO_t(0base) MO_tdt(0base) diag_Hel_eV |Oii| manifold\n")
-        for kk in range(nwin):
-            man = "V" if kk < nocc_active else "C"
-            fh.write(f"{kk:5d} {bmin+P[kk]:9d} {bmin+Q[kk]:11d} "
-                     f"{ent_eV[kk]:14.7f} {d_fin[kk]:12.6f} {man}\n")
+        fh.write("# slot  MO_t(0基)  MO_tdt(0基)  E[eV]      |<i(t)|i(t+dt)>|\n")
+        dchk = np.abs(np.diag(mo_overlap(Ct, S, Cd)))
+        for k in range(nwin_):
+            fh.write(f"{k:5d} {bmin+P[k]:9d} {bmin+Q[k]:11d} {ent_eV[k]:11.4f} {dchk[k]:14.4f}\n")
+    real_iv = np.zeros((nwin_, 2 * nwin_))
+    real_iv[:, 0::2] = X
+    real_iv[:, 1::2] = 0.0
+    tag = a.legacy_tag if a.legacy_tag else "0001"
+    np.savetxt(os.path.join(a.outdir, f"real{tag}"), real_iv, fmt="%.6e")
+    with open(os.path.join(a.outdir, "energy_by_band"), "w") as f:
+        f.write("  ".join(f"{e:12.4f}" for e in ent_eV) + "\n")
+    if pair_idx is not None:
+        write_ham_ry(a.outdir, pair_idx, H_el * H2EV, nac, dict(
+            ispin=a.ispin, bmin=bmin, bmax=bmax, dt_fs=a.dt, track=track, P=P, Q=Q, G_prev=G_prev, G_out=G_out,
+            diag_O=dchk, e_t_h=e1[bmin:bmax + 1], e_tdt_h=e2[bmin:bmax + 1]))
+        note_once("ham_direct", f"  Ham 直接写入 {a.outdir}/ham_ry/0_Ham_<pair>_re|_im [Ry] + .meta.npz (虚部=−ħd, PYXAID 约定)")
+    note_once("wfnnac_files", f"  已写 {a.outdir}/: eig.txt(eV) nac2_re|im.txt(d_ij[1/fs])"
+              f" real{tag}(−ħd[eV], n×2n交错) energy_by_band(eV)   ← 后续每对同格式, 不再重复")
+    if not a.terse:
+        print(f"  单位链: eig/energy=eV; real=−ħ(pij−pji)/(2dt)=−ħ·d [eV] (dt按--dt[fs]正确归一, 不再隐含dt=1)")
+        print(f"  注: 旧脚本 ħ 三个版本不一致(nac.py 0.6582199514 有笔误, paw2.py 0.6582119514, Fortran 0.658218);"
+              f" 本脚本用 CODATA {HBAR_EVFS}, 相对差 ≤8e-6, 物理上无影响。")
 
-    metrics = vc_block_metrics(nac, Hel_eV, nocc_active)
-    with open(os.path.join(a.outdir, f"block_metrics.{tag}.txt"), "w") as fh:
-        for key, val in metrics.items():
-            fh.write(f"{key} {val}\n")
-    print(f"  gauge-invariant V↔C ||ħd||F = {metrics['VC_hbar_d_frobenius_eV']*1000:.3f} meV; "
-          f"RMS={metrics['VC_hbar_d_rms_eV']*1000:.3f} meV")
 
-    out_pair = pair_idx if pair_idx is not None else int(tag)
-    write_pyxaid_ham_v3(
-        a.outdir, out_pair, Hel_eV, nac,
-        metadata={
-            "ispin": np.int64(a.ispin),
-            "bmin": np.int64(bmin),
-            "bmax": np.int64(bmax),
-            "nocc_active": np.int64(nocc_active),
-            "dt_fs": np.float64(a.dt),
-            "P": np.asarray(P, dtype=np.int64),
-            "Q": np.asarray(Q, dtype=np.int64),
-            "G_prev": np.asarray(G_prev, dtype=np.float64),
-            "G_out": np.asarray(G_out, dtype=np.float64),
-            "O_final": np.asarray(O_final, dtype=np.float64),
-        }
-    )
-    note_once("wfnnac_v3_files",
-              f"  V3 输出: {a.outdir}/ham_ry/0_Ham_*_re/im (完整 transported Hel + NAC, Ry); "
-              "realNNNN/energy_by_band 仅保留给旧分析，不可再 combine 覆盖 V3 Ham。")
+def read_inp_cell(out_fn):
+
+    fn = os.path.join(os.path.dirname(out_fn), "cp2k.inp")
+    if not os.path.isfile(fn):
+        return None
+    m = re.search(r'(?is)&CELL\b(.*?)&END', open(fn).read())
+    v = {k: re.search(r'(?im)^\s*%s\s+(\S+)\s+(\S+)\s+(\S+)' % k, m.group(1)) for k in "ABC"} if m else {}
+    return np.array([[float(x) for x in v[k].groups()] for k in "ABC"]) if v and all(v.values()) else None
+
 
 def cmd_build_merged(a):
     els_t, xyz_t = read_cp2k_coords(a.out_t)
@@ -987,9 +983,19 @@ def cmd_build_merged(a):
         cell_d = np.diag(a.cell_tdt)
     if cell_t is None or cell_d is None:
         sys.exit("✗ out 里没解析到 CELL, 请用 --cell-t / --cell-tdt 手动给 ABC(如 --cell-t 8.716 8.7365 13.098)")
-    cell = {'t': cell_t, 'tdt': cell_d, 'average': 0.5 * (cell_t + cell_d)}[a.cell_choice]
+    if a.cell_choice == 'frac':
+
+
+        ct, cd = read_inp_cell(a.out_t), read_inp_cell(a.out_tdt)
+        if ct is None or cd is None:
+            sys.exit("✗ --cell-choice frac 需要两帧目录里的 cp2k.inp(读 8 位小数的 A/B/C)")
+        cell_t, cell_d = ct, cd
+        xyz_t = xyz_t @ np.linalg.inv(cell_t) @ (0.5 * (cell_t + cell_d))
+        xyz_d = xyz_d @ np.linalg.inv(cell_d) @ (0.5 * (cell_t + cell_d))
+    cell = {'t': cell_t, 'tdt': cell_d}.get(a.cell_choice, 0.5 * (cell_t + cell_d))
 
     os.makedirs(a.outdir, exist_ok=True)
+
 
     cinv = np.linalg.inv(cell)
     delta = xyz_d - xyz_t
@@ -1013,7 +1019,9 @@ def cmd_build_merged(a):
     best_n = cand_n[ii, ibest]
     dvec = cand_dvec[ii, ibest]
 
+
     nshift = int(np.any(best_n != 0, axis=1).sum())
+
 
     n_round_wrong = int(np.any(best_n != n0, axis=1).sum())
     if n_round_wrong:
@@ -1024,6 +1032,7 @@ def cmd_build_merged(a):
 
     dfrac = dvec @ cinv
 
+
     xyz_path = os.path.join(a.outdir, "merged.xyz")
     with open(xyz_path, "w") as f:
         f.write(f"{2*n}\nmerged: frame_t (atoms 1-{n}) + frame_t+dt (atoms {n+1}-{2*n}, 已做最小镜像)\n")
@@ -1031,6 +1040,7 @@ def cmd_build_merged(a):
             f.write(f"{e:2s} {p[0]:15.8f} {p[1]:15.8f} {p[2]:15.8f}\n")
         for e, p in zip(els_d, xyz_d_mi):
             f.write(f"{e:2s} {p[0]:15.8f} {p[1]:15.8f} {p[2]:15.8f}\n")
+
 
     ref_raw = open(a.ref_input).read()
     ref = "\n".join(ln for ln in ref_raw.splitlines() if not ln.lstrip().startswith('#'))
@@ -1069,12 +1079,6 @@ def cmd_build_merged(a):
       EPS_DEFAULT 1.0E-12
     &END QS
     &SCF
-      # ★★ 这个 SCF 【注定不收敛, 而且不需要收敛】★★
-      #   合并体系 = 同一个体系的两份拷贝(t 和 t+dt), 对应原子只差 ~0.1 Å → 每个原子都压着一个
-      #   孪生原子。核-核重叠能会飙到 ~1e6 Hartree, SCF 残差 ~1e7, 永远收敛不了。这是【设计如此】。
-      #   我们要的只有 S_uv = <chi_u(t) | chi_v(t+dt)>, 它【只依赖几何+基组, 与密度/SCF 无关】。
-      #   但 CP2K 的 &AO_MATRICES 打印在 post-SCF 阶段 → 一 CPABORT 就走不到那儿, out 里没有
-      #   OVERLAP MATRIX。所以必须显式放行(CP2K 的报错信息里点名的就是这个关键字):
       IGNORE_CONVERGENCE_FAILURE T
       MAX_SCF 1
       SCF_GUESS ATOMIC
@@ -1083,7 +1087,7 @@ def cmd_build_merged(a):
         ALGORITHM STANDARD
       &END
       &PRINT
-        &RESTART OFF          # 别写 MERGED-RESTART.wfn(6912×1280≈70MB/对, 没有任何下游读它)
+        &RESTART OFF
         &END
       &END
     &END SCF
@@ -1118,8 +1122,9 @@ def cmd_build_merged(a):
     if disp.max() > 2.0:
         print(f"  ⚠ 真实位移仍 >2Å: 帧间隔可能太大(dt 过长), cross-time overlap 会明显偏离单位阵 → NAC 不可信")
 
-    print(f"  两帧胞差异 max|Δcell| = {dcell:.4f} Å  (cell_choice={a.cell_choice} 引入的镜像求和近似即此量级)")
-    if dcell > 0.05:
+    print(f"  两帧胞差异 max|Δcell| = {dcell:.4f} Å"
+          + ("" if a.cell_choice == "frac" else f"  (cell_choice={a.cell_choice} 引入的镜像求和近似即此量级)"))
+    if dcell > 0.05 and a.cell_choice != "frac":
         print(f"    ⚠ Δcell 不算小 → 建议做敏感性测试: CELL_CHOICE 分别取 t / tdt / average 各跑一遍,"
               f" 比较 NAC。若差异达几十%, 说明这个近似还没收敛, 不能直接用。")
     print(f"  写出: {xyz_path}")
@@ -1132,17 +1137,25 @@ def cmd_build_merged(a):
         print(f"         --overlap {a.outdir}/merged.out --dt <fs> --bmin <..> --bmax <..>")
         print(f"     (脚本自动从 {2*n}x{2*n} 的 S 取非对角块 [:{n_ao_hint()},{n_ao_hint()}:] 作 cross-time S)")
 
+
 def n_ao_hint():
     return "N"
+
 
 NQ_FS2AU = 1e-15 / 2.4188843265857e-17
 NQ_H2EV = 27.211386245988
 NQ_HBAR_EVFS = 0.6582119569
 
+
 def nq_couplings_3points(dt_au, sji_t0, sij_t0, sji_t1, sij_t1):
+
+
     return (3.0 * (sji_t1 - sij_t1) + (sij_t0 - sji_t0)) / (4.0 * dt_au)
 
+
 def nq_couplings_levine(dt_au, w_jk_in, w_kj_in):
+
+
     w_jk = w_jk_in.copy(); w_kj = w_kj_in.copy()
     w_jj = np.diag(np.diag(w_jk)); w_kk = np.diag(np.diag(w_kj))
     np.fill_diagonal(w_jk, 0); np.fill_diagonal(w_kj, 0)
@@ -1167,7 +1180,10 @@ def nq_couplings_levine(dt_au, w_jk_in, w_kj_in):
     E = np.where(np.isclose(asin_w_lj2, asin_w_lk2), w_lj ** 2, E1)
     return (np.arccos(np.clip(w_jj, -1, 1)) * (A + B) + np.arcsin(np.clip(w_kj, -1, 1)) * (C + D) + E) / (2 * dt_au)
 
+
 def nq_compute_phases(overlaps):
+
+
     n, dim, _ = overlaps.shape
     mtx = np.empty((n + 1, dim)); mtx[0] = 1.0
     ref = np.ones(dim)
@@ -1176,14 +1192,19 @@ def nq_compute_phases(overlaps):
         mtx[i + 1] = ref
     return mtx
 
+
 def nq_correct_phases(overlaps, mtx_phases):
+
     n, dim, _ = overlaps.shape
     for k in range(n):
         p0 = mtx_phases[k].reshape(dim, 1); p1 = mtx_phases[k + 1].reshape(1, dim)
         overlaps[k] *= p0 @ p1
     return overlaps
 
+
 def nq_track_unavoided_crossings(overlaps, nHOMO):
+
+
     from scipy.optimize import linear_sum_assignment
     nOv, nOrb, _ = overlaps.shape
     indexes = np.empty((nOv + 1, nOrb), dtype=np.int64)
@@ -1205,7 +1226,10 @@ def nq_track_unavoided_crossings(overlaps, nHOMO):
         acc = acc[indexes[i + 1]]; arr[i + 1] = acc
     return overlaps, arr
 
+
 def cmd_hvib(a):
+
+
     wfns = a.wfns
     n = len(wfns)
     if n < 2:
@@ -1235,6 +1259,7 @@ def cmd_hvib(a):
               f" 这里用的是占据数定的前沿(正确的那个)。")
     print(f"{n} 帧, nao={nao}, 活性窗 MO[{bmin}..{bmax}]({nwin}个), 窗内占据 {nhomo_win}(HOMO=band {ifr})")
 
+
     S_mo = np.empty((n - 1, nwin, nwin))
     diag_min = np.empty(n - 1)
     for k, ov in enumerate(a.overlaps):
@@ -1256,6 +1281,7 @@ def cmd_hvib(a):
     else:
         print(f"  对角健康检查: 全部 {n-1} 对 min|diag(pij)|≥0.9, 活性窗口内没有密集简并子空间的信号。")
 
+
     if a.tracking:
         S_mo, swaps = nq_track_unavoided_crossings(S_mo, nhomo_win)
         nsw = sum(int((swaps[i] != np.arange(nwin)).sum() > 0) for i in range(1, n))
@@ -1267,6 +1293,7 @@ def cmd_hvib(a):
     nflip = int((phases[1:] < 0).sum())
     print(f"相位链: 修正了 {nflip} 个 MO×帧 的符号翻转")
 
+
     dt_au = a.dt * NQ_FS2AU
     if a.algorithm == "3points":
         ncoup = n - 2
@@ -1275,6 +1302,7 @@ def cmd_hvib(a):
     else:
         ncoup = n - 1
         coup = [nq_couplings_levine(dt_au, S_mo[i], S_mo[i].T) for i in range(ncoup)]
+
 
     os.makedirs(a.outdir, exist_ok=True)
     for i in range(ncoup):
@@ -1289,13 +1317,19 @@ def cmd_hvib(a):
     print(f"已写 {ncoup} 对 Ham_*_re/im → {a.outdir}/  (最大|NAC|≈{mx:.3e}/fs)")
     print("Ham_re: 对角=两帧平均轨道能[eV]; Ham_im: ħ·d_ij[eV], 对角=0。喂 PYXAID step3。")
 
+
 def occ_frontier(sp):
+
+
     occ = sp['occ']
     maxocc = 2.0 if (occ.size and occ.max() > 1.5) else 1.0
     n_int = int(round(sp['nelectron'] / maxocc))
     return max(n_int - 1, 0), maxocc
 
+
 def cmd_check(a):
+
+
     HARTREE2EV = 27.211386245988
     w = read_cp2k_wfn(a.wfn)
     note_once("chk_dims", f"wfn: natom={w['natom']} nao={w['nao']} nspin={w['nspin']}  (全程不变)")
@@ -1386,7 +1420,10 @@ def cmd_check(a):
             else:
                 print(f"  out: 各 kind 原子数合计 {total} vs wfn natom {w['natom']}  {flag}")
 
+
 def cmd_ot_diag(a):
+
+
     def _load(arg, header):
         if arg.endswith('.npy'):
             return np.load(arg)
@@ -1414,7 +1451,9 @@ def cmd_ot_diag(a):
           "(同一个收敛密度 → 同一个 F → 同一套本征态)。相变段 NAC 仍需 cross-time S, 这步只解决"
           "\"OT 没有虚轨道\"的问题, 不改变 Pulay 那件事。")
 
+
 def parse_ao_labels(fn, nao, header="OVERLAP MATRIX"):
+
     text = open(fn).read()
     starts = [x.start() for x in re.finditer(re.escape(header), text)]
     if not starts:
@@ -1430,7 +1469,9 @@ def parse_ao_labels(fn, nao, header="OVERLAP MATRIX"):
                 lab[r] = (int(t[1]), t[2], t[3][mm.start()].lower() if mm else '?')
     return lab
 
+
 def parse_cp2k_populations(fn):
+
     lines = open(fn).read().splitlines()
     out = {'mulliken': None, 'hirshfeld': None, 'energy': None}
 
@@ -1463,7 +1504,9 @@ def parse_cp2k_populations(fn):
                 pass
     return out
 
+
 def cmd_popanal(a):
+
     p = parse_cp2k_populations(a.out)
     if p['energy'] is not None:
         print(f"Total energy = {p['energy']:.8f} Hartree = {p['energy']*27.211386245988:.4f} eV")
@@ -1485,7 +1528,10 @@ def cmd_popanal(a):
                    np.array([q for _, q in p['mulliken']])[:, None], fmt='%.6f')
         print(f"\n已存 {a.outdir}/mulliken_charges.dat (每原子净电荷, 顺序同 out)")
 
+
 def cmd_character(a):
+
+
     w = read_cp2k_wfn(a.wfn); sp = w['spins'][a.ispin - 1]
     C = sp['C']; eig = sp['eig']; nao = w['nao']
     ifr, _ = occ_frontier(sp)
@@ -1528,14 +1574,18 @@ def cmd_character(a):
             e1 = max(el, key=el.get); (pe, pl) = max(ell, key=ell.get)
             print(f"  {i:4d} {eig[i]*H2EV:7.3f} {sp['occ'][i]:5.2f}   {e1}:{100*el[e1]:.0f}%   {pe}-{pl}:{100*ell[(pe,pl)]:.0f}%")
 
+
 def _load_single_frame_S(overlap_arg, nao):
+
     S = np.load(overlap_arg) if overlap_arg.endswith('.npy') else parse_cp2k_ao_overlap(overlap_arg, nao=None)
     if S.shape[0] == 2 * nao:
         S = S[:nao, :nao]
     assert S.shape == (nao, nao), f"overlap 形状 {S.shape} 应为 ({nao},{nao}) 或 ({2*nao},{2*nao})"
     return 0.5 * (S + S.T)
 
+
 def _sqrtm_psd_cached(S, src):
+
     if os.environ.get("NAC_CACHE", "on").lower() == "off" or not src or src.endswith('.npy'):
         return _sqrtm_psd(S)
     try:
@@ -1548,12 +1598,17 @@ def _sqrtm_psd_cached(S, src):
     except OSError:
         return _sqrtm_psd(S)
 
+
 def _sqrtm_psd(S):
+
     w, U = np.linalg.eigh(S)
     w = np.clip(w, 1e-12, None)
     return (U * np.sqrt(w)) @ U.T
 
+
 def generalized_eigh(F, S):
+
+
     L = np.linalg.cholesky(S)
     Linv = np.linalg.inv(L)
     Ft = Linv @ F @ Linv.T
@@ -1562,7 +1617,10 @@ def generalized_eigh(F, S):
     C = Linv.T @ U
     return w, C
 
+
 def read_poscar(fn):
+
+
     L = open(fn).read().splitlines()
     scale = float(L[1].split()[0])
     cell = np.array([[float(x) for x in L[i].split()[:3]] for i in (2, 3, 4)])
@@ -1590,7 +1648,10 @@ def read_poscar(fn):
         cart = raw * (scale if scale > 0 else 1.0)
     return elements, cart, cell
 
+
 def cmd_combine(a):
+
+
     RY = 13.60569253
     E_all = np.loadtxt(a.energy, ndmin=2)
     outdir = a.outdir or a.real_dir
@@ -1598,17 +1659,10 @@ def cmd_combine(a):
     nsteps = E_all.shape[0]
     for i in range(nsteps):
         idx = a.imin + i
-        marker = os.path.join(outdir, f"0_Ham_{idx}.meta.npz")
-        if os.path.isfile(marker) and not getattr(a, "force_legacy", False):
-            sys.exit(
-                f"✗ REFUSE legacy combine: {marker} indicates a V3 full-Hamiltonian result. "
-                "Legacy combine would discard Procrustes-induced Re(H)_offdiag. "
-                "Use the existing V3 0_Ham files.  Only use --force-legacy for an intentional old-format test."
-            )
         E = E_all[i]
         sz = len(E)
         R = np.loadtxt(os.path.join(a.real_dir, f"real{idx:04d}"), ndmin=2)
-        assert R.shape == (sz, 2 * sz), f"real{idx:04d} shape {R.shape} != ({sz},{2*sz})"
+        assert R.shape == (sz, 2 * sz), f"real{idx:04d} 形状 {R.shape} 应为 ({sz},{2*sz})"
         re_col = R[:, 0::2]; im_col = R[:, 1::2]
         ham_re = (-1.0 / RY) * im_col
         np.fill_diagonal(ham_re, E / RY)
@@ -1616,9 +1670,13 @@ def cmd_combine(a):
         np.fill_diagonal(ham_im, 0.0)
         np.savetxt(os.path.join(outdir, f"0_Ham_{idx}_re"), ham_re, fmt="%15.10f")
         np.savetxt(os.path.join(outdir, f"0_Ham_{idx}_im"), ham_im, fmt="%15.10f")
-    print(f"LEGACY combine: {nsteps} steps -> {outdir}.  V3 production should not use this path.")
+    print(f"combine: {nsteps} 步 → {outdir}/0_Ham_{a.imin}..{a.imin+nsteps-1}_re/im  ★单位 Ry(老 PYXAID)★")
+    note_once("ham_unit", "  ⚠ 与本脚本 hvib 输出的 Ham(nano-qmflows 约定, eV)单位不同! 两条路二选一,\n"
+              "    并在 PYXAID 输入里配好对应单位——别把 eV 的 Ham 喂给按 Ry 配置的 PYXAID(差 13.6 倍)。")
+
 
 def _comment_block(txt, header, endname):
+
     m = re.search(r'(?ism)^[ \t]*&' + header + r'\b.*?^[ \t]*&END[ \t]+' + endname + r'\b[^\n]*\n', txt)
     if not m:
         return txt, False
@@ -1627,7 +1685,9 @@ def _comment_block(txt, header, endname):
         for ln in m.group(0).rstrip('\n').split('\n'))
     return txt[:m.start()] + commented + txt[m.end():], True
 
+
 def _uncomment_block(txt, header, endname):
+
     m = re.search(r'(?ism)^[ \t]*#[ \t]*&' + header + r'\b.*?^[ \t]*#[ \t]*&END[ \t]+' + endname + r'\b[^\n]*\n', txt)
     if not m:
         return txt, False
@@ -1635,7 +1695,10 @@ def _uncomment_block(txt, header, endname):
                           for ln in m.group(0).rstrip('\n').split('\n'))
     return txt[:m.start()] + uncommented + txt[m.end():], True
 
+
 def set_ao_ndigits(txt, nd):
+
+
     m = re.search(r'(?ims)^([ \t]*)&AO_MATRICES\b.*?^[ \t]*&END\b[^\n]*$', txt)
     if not m:
         return txt, False
@@ -1649,7 +1712,10 @@ def set_ao_ndigits(txt, nd):
         nb = "\n".join(ls)
     return txt[:m.start()] + nb + txt[m.end():], True
 
+
 def _cp2k_walk(lines):
+
+
     ev = []; stack = []
     for i, ln in enumerate(lines):
         s = ln.split('#', 1)[0].split('!', 1)[0].strip()
@@ -1665,7 +1731,9 @@ def _cp2k_walk(lines):
             stack.append(name)
     return ev
 
+
 def _find_section(ev, path):
+
     parent, name = tuple(path[:-1]), path[-1]
     beg = next((i for i, k, nm, st in ev if k == 'begin' and nm == name and st == parent), None)
     if beg is None:
@@ -1673,7 +1741,10 @@ def _find_section(ev, path):
     end = next((i for i, k, nm, st in ev if k == 'end' and nm == name and st == parent and i > beg), None)
     return beg, end
 
+
 def inject_mo_cubes(txt, nhomo, nlumo, stride):
+
+
     lines = txt.splitlines()
     ev = _cp2k_walk(lines)
     d0, d1 = _find_section(ev, ('FORCE_EVAL', 'DFT'))
@@ -1701,7 +1772,10 @@ def inject_mo_cubes(txt, nhomo, nlumo, stride):
         lines[d1:d1] = blk
     return "\n".join(lines) + "\n"
 
+
 def cmd_vasp2cp2k(a):
+
+
     elements, cart, cell = read_poscar(a.vasp)
     cell_block = ("  &CELL\n"
                   f"    A  {cell[0,0]:.8f} {cell[0,1]:.8f} {cell[0,2]:.8f}\n"
@@ -1745,9 +1819,11 @@ def cmd_vasp2cp2k(a):
                 txt = re.sub(r'(?im)^([ \t]*(?:LSD|UKS)\b[^\n]*)$',
                              r'\1\n   MULTIPLICITY %d' % a.multiplicity, txt, count=1)
 
+
         else:
             txt = re.sub(r'(?im)^[ \t]*(LSD|UKS)\b[^\n]*\n?', '', txt)
             txt = re.sub(r'(?im)^[ \t]*#?\s*MULTIPLICITY\b[^\n]*\n?', '', txt)
+
 
     if a.scf_mode == "ot":
         txt, ot_ok = _uncomment_block(txt, "OT", "OT")
@@ -1757,6 +1833,7 @@ def cmd_vasp2cp2k(a):
         txt, _ = _comment_block(txt, "DIAGONALIZATION", "DIAGONALIZATION")
         txt, sm = _comment_block(txt, "SMEAR", "SMEAR")
         txt = re.sub(r'(?im)^([ \t]*)(ADDED_MOS\b[^\n]*)$', r'\1# \2', txt)
+
 
         n_ovl, ovl_ok = re.subn(r'(?im)^([ \t]*)OVERLAP[ \t]+T\b', r'\1OVERLAP F', txt)
         if ovl_ok:
@@ -1770,6 +1847,7 @@ def cmd_vasp2cp2k(a):
                   "     只是不写进 wfn。两条路径不是一回事。)\n"
                   "    用途: 快速稳收敛密度, 之后 diag 段(SCF_GUESS RESTART 读此 wfn)对角化出虚轨道。")
     else:
+
 
         if a.lsd:
             m1 = re.search(r'(?im)^([ \t]*)ADDED_MOS[ \t]+(-?\d+)[ \t]*$', txt)
@@ -1813,6 +1891,7 @@ def cmd_vasp2cp2k(a):
                 print(f"  ⚠ 你关了自旋(闭壳层)但价电子≈{nelec} 是【奇数】→ CP2K 必崩(奇电子必须开 LSD)。"
                       f" 请设 SPIN=on。(这就是 VASP 能而 CP2K 不能的那个差异。)")
 
+
     if getattr(a, 'no_ao_overlap', False):
         txt = re.sub(r'(?im)^([ \t]*)OVERLAP[ \t]+T\b', r'\1OVERLAP F', txt)
         note_once("no_ao_ovl", "  AO overlap 打印: 【关闭】(这一帧不做要 S 的分析 → 省下几百 MB 的 out"
@@ -1825,6 +1904,7 @@ def cmd_vasp2cp2k(a):
 
     if getattr(a, 'mo_cubes', False):
         if a.scf_mode == "ot" and not getattr(a, 'mo_cubes_in_ot', False):
+
 
             print("  MO_CUBES: OT 段【默认跳过】(不是打不出——CP2K 会用 ot_eigensolver 事后算 LUMO 再打印,"
                   " 但 ot+diag 的第二段 diag 已经会打一遍, 在这里打是白跑一次)。纯 OT 流程要 cube: --mo-cubes-in-ot")
@@ -1851,10 +1931,14 @@ def cmd_vasp2cp2k(a):
     if n_cell > 1:
         print("  ⚠ 模板里出现多处 &CELL, 只替换了第一处——确认没替错")
 
+
 BOHR2ANG = 0.52917720859
 INV_BOHR3_TO_INV_ANG3 = 1.0 / BOHR2ANG ** 3
 
+
 def _fast_floats(text):
+
+
     try:
         v = np.fromstring(text, dtype=np.float64, sep=' ')
     except Exception:
@@ -1863,7 +1947,10 @@ def _fast_floats(text):
         v = np.array(text.split(), dtype=np.float64)
     return v
 
+
 def read_cube_full(fn, dtype=np.float64):
+
+
     with open(fn, 'r') as fh:
         head = [fh.readline() for _ in range(6)]
         rest = fh.read()
@@ -1906,6 +1993,7 @@ def read_cube_full(fn, dtype=np.float64):
         else vals[-need:].astype(dtype).reshape(int(n[0]), int(n[1]), int(n[2]))
     dv = abs(np.linalg.det(h))
 
+
     ttl = head[1]
     mh = re.search(r'HOMO\s*-\s*(\d+)', ttl); mm = re.search(r'WAVEFUNCTION\s+(\d+)', ttl)
     homo_hint = (int(mm.group(1)) + int(mh.group(1))) if (mh and mm) else None
@@ -1913,11 +2001,15 @@ def read_cube_full(fn, dtype=np.float64):
                 nval=nval, units=units, title=ttl.strip(), conv=conv, homo_hint=homo_hint,
                 cell=np.array([n[k] * h[k] for k in range(3)]))
 
+
 def read_cube(fn):
+
     d = read_cube_full(fn)
     return d['data'] if d['nval'] == 1 else d['data'][..., 0]
 
+
 def cmd_overlap(a):
+
     w = read_cp2k_wfn(a.wfn); sp = w['spins'][a.ispin - 1]
     C = sp['C']; nao = w['nao']
     S = _load_single_frame_S(a.overlap, nao)
@@ -1933,7 +2025,10 @@ def cmd_overlap(a):
     if dev > 1e-3:
         print("  ⚠ 偏离单位阵较大: 检查 S 与 wfn 是否同一次计算、AO 排序是否一致、SCF 是否收敛。")
 
+
 def cmd_ipr(a):
+
+
     if a.mode == 'cube':
         if not a.cubes:
             sys.exit("✗ --mode cube 需要 --cubes 给出按 band 顺序的 .cube 文件列表")
@@ -1963,12 +2058,16 @@ def cmd_ipr(a):
     note_once("ipr_repr", "  ⚠ IPR 依赖表象/基组: CP2K(Löwdin-AO) 不能直接和 VASP(平面波G空间) 比数值,"
               " 只比【沿轨迹的相对趋势】。要表象无关的绝对值请用 --mode cube。")
 
+
 ALPHA_FS = 1.0 / 137.035999084
 H2EV = 27.211386245988
 T_AU_S = 2.4188843265857e-17
 AU_DIP_TO_DEBYE = 2.5417464519
 
+
 def cube_grad(psi3d, hmat):
+
+
     n = psi3d.shape
     F = np.fft.fftn(psi3d)
     gu = np.empty((3,) + n)
@@ -1978,7 +2077,10 @@ def cube_grad(psi3d, hmat):
         gu[q] = np.fft.ifftn(F * kk.reshape(sh)).real
     return np.einsum('qp,p...->q...', np.linalg.inv(hmat), gu)
 
+
 def cmd_cube_tdm(a):
+
+
     files = sorted(glob.glob(os.path.join(a.cube_dir, a.glob)))
     if not files:
         sys.exit(f"✗ {a.cube_dir}/{a.glob} 没有 cube 文件。")
@@ -2033,6 +2135,7 @@ def cmd_cube_tdm(a):
             del d, psi
         dv = ref['dv']; h = ref['h']
 
+
         O = (P @ P.T) * dv
         offd = np.abs(O - np.diag(np.diag(O))).max()
         print(f"  自检① <ψ_i|ψ_j>: 对角 ∈[{np.diag(O).min():.6f},{np.diag(O).max():.6f}](应=1); "
@@ -2043,11 +2146,13 @@ def cmd_cube_tdm(a):
         if offd > 1e-3:
             print(f"    ⚠ 正交性偏差 {offd:.1e} 偏大: STRIDE 抽太狠(网格太粗)? cube 混了不同帧?")
 
+
         V = np.zeros((m, m, 3))
         for j in range(m):
             g = cube_grad(P[j].reshape(n3), h)
             V[:, j, :] = (P @ g.reshape(3, -1).T) * dv
             del g
+
 
         asym = np.abs(V + np.transpose(V, (1, 0, 2))).max()
         diag0 = np.abs(V[np.arange(m), np.arange(m), :]).max()
@@ -2055,6 +2160,7 @@ def cmd_cube_tdm(a):
               f"自检③ <i|∇|i> 最大 {diag0:.2e}(应=0)")
         if asym > 1e-3 * max(np.abs(V).max(), 1e-30):
             print("    ⚠ 反对称性破得厉害 → 网格太粗(FFT 看到了不连续)或 cube 不是同一套网格。")
+
 
         dE = E[None, :] - E[:, None]
         with np.errstate(divide='ignore', invalid='ignore'):
@@ -2067,6 +2173,7 @@ def cmd_cube_tdm(a):
         nd = int(near.sum() - m)
         if nd > 0:
             print(f"  ⚠ {nd} 对态的 |ΔE| < {a.degen_eps*H2EV*1000:.1f} meV(近简并) → μ 发散, 已置 NaN。")
+
 
         labels = [("HOMO" if mo == homo_true else f"HOMO-{homo_true-mo}") if mo <= homo_true
                   else ("LUMO" if mo == homo_true + 1 else f"LUMO+{mo-homo_true-1}")
@@ -2090,6 +2197,7 @@ def cmd_cube_tdm(a):
                     fh.write(f"{labels[i]:>8s} {labels[j]:>8s} {abs(dE[i,j])*H2EV:9.4f} "
                              f"{np.sqrt(mu2[i,j]):11.4e} {np.sqrt(mu2[i,j])*AU_DIP_TO_DEBYE:11.4e} "
                              f"{F[i,j]:11.4e} {A[i,j]:11.4e} {tau:11.4e}\n")
+
 
         ih = [k for k, (mo, _, _) in enumerate(items) if mo == homo_true]
         il = [k for k, (mo, _, _) in enumerate(items) if mo == homo_true + 1]
@@ -2119,7 +2227,10 @@ def cmd_cube_tdm(a):
                 w.writerow(r)
     note_once("tdm_write", f"写出 → {a.outdir}/{{tdm,fosc,rad}}/  和 {a.outdir}/summary.csv")
 
+
 def cmd_cube_overlap(a):
+
+
     files = sorted(glob.glob(os.path.join(a.cube_dir, a.glob)))
     if not files:
         sys.exit(f"✗ {a.cube_dir}/{a.glob} 没有 cube 文件。(CP2K 没打印? 已被清理? 文件名不是 *WFN_*.cube?)")
@@ -2149,6 +2260,7 @@ def cmd_cube_overlap(a):
     summary_rows = []
 
     def frontier_of(isp):
+
         if meta is None or not (1 <= isp <= meta['nspin']):
             return None, None
         sp = meta['spins'][isp - 1]
@@ -2187,6 +2299,7 @@ def cmd_cube_overlap(a):
             del d, psi
         dv = ref['dv']; norms = np.array(norms)
 
+
         S_amp = np.zeros((m, m)); S_dens = np.zeros((m, m))
         chunk = max(1, int(8e6 // max(m, 1)))
         for s0 in range(0, npts, chunk):
@@ -2198,12 +2311,14 @@ def cmd_cube_overlap(a):
         dg = np.sqrt(np.diag(S_dens)); S_cos = S_dens / np.outer(dg, dg)
         del A
 
+
         print(f"  自检 ∫|ψ|²dV(归一化前) ∈ [{norms.min():.4f}, {norms.max():.4f}]  (应≈1.0)")
         if np.abs(norms - 1).max() > 0.05:
             print(f"    ⚠ 偏离 1 超过 5%: STRIDE 抽稀太狠(网格太粗)→ 减小 STRIDE; 若偏离极大则是 cube 解析出错。")
 
         if np.abs(np.diag(S_amp) - 1).max() > 1e-6:
             print(f"    ⚠ eh_amp 对角偏离 1: {np.abs(np.diag(S_amp)-1).max():.2e}(不该发生, 报我)")
+
 
         SP = "αβ"
         labels = []; eig_l = []; occ_l = []
@@ -2252,6 +2367,7 @@ def cmd_cube_overlap(a):
                           f"(窗口 MO{mos[0]}..{mos[-1]})→ 这一帧算不出真正的 e-h overlap! 加大 NHOMO/NLUMO 重跑。")
                     homo_true = None
 
+
         sfx = f".spin{sname}"
         hdr_common = (f"frame={tag} spin={sname}  行/列 = MO " +
                       " ".join(f"{mo}({lb})" for (mo, _, _), lb in zip(items, labels)))
@@ -2276,11 +2392,13 @@ def cmd_cube_overlap(a):
                 o = f"{occ_l[k]:8.4f}" if occ_l[k] is not None else "      --"
                 fh.write(f"{k:5d} {mo:8d} {mo-1:12d} {isp:6d}  {lb:>11s} {e} {o}  {norms[k]:9.5f}\n")
 
+
         Vang = abs(np.linalg.det(ref['cell'])) * BOHR2ANG ** 3
         veff = 1.0 / (np.diag(S_dens) * INV_BOHR3_TO_INV_ANG3)
         note_once("cube_ruler", f"  标尺: 胞 V={Vang:.0f} Å³; 均匀极限 1/V={1/Vang:.3e} Å⁻³。"
                   f"下面 V_eff=1/∫ρ²dV 是各态的有效体积(反参与体积), 括号是占全胞的比例。")
         print("  V_eff: " + "  ".join(f"{lb}:{v:.0f}Å³({v/Vang*100:.1f}%)" for lb, v in zip(labels, veff)))
+
 
         iu = np.triu_indices(m, 1)
         kmax = np.argmax(S_cos[iu]); i0, j0 = iu[0][kmax], iu[1][kmax]
@@ -2299,6 +2417,7 @@ def cmd_cube_overlap(a):
                        eh_amp_HL=S_amp[ih, il], eh_cos_HL=S_cos[ih, il],
                        enh_HL=dHL * Vang, V_ang3=Vang, veff_homo=veff[ih], veff_lumo=veff[il])
         summary_rows.append(row)
+
 
     cols = ["frame", "spin", "n_cube", "mo_min", "mo_max", "homo_mo", "lumo_mo", "homo_src",
             "eh_dens_HL_bohr", "eh_dens_HL_ang", "eh_amp_HL", "eh_cos_HL",
@@ -2319,6 +2438,7 @@ def cmd_cube_overlap(a):
             fh.write(old[k] + "\n")
     note_once("cube_out", f"\n写出 → {a.outdir}/{{eh_dens,eh_amp,eh_cos,index}}/*.<frame>.spin*.{{dat,txt}}"
               f" 和 {csv}   (每帧追加, 后续不再逐帧提示)")
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -2344,17 +2464,20 @@ def main():
     pn.add_argument("--outdir", default="nac_out")
 
     pw = sub.add_parser("wfn-nac", help="从两个 CP2K .wfn + AO overlap 算 NAC")
-    pw.add_argument("--wfn-t", required=True, help="帧 t 的 PROJECT-RESTART.wfn")
-    pw.add_argument("--wfn-tdt", required=True, help="帧 t+dt 的 .wfn")
-    pw.add_argument("--overlap", required=True,
+    pw.add_argument("--from-cache", default=None, metavar="NPZ",
+                    help="直接用 pair_cache 里这一对的 O_raw+本征值, 不需要 wfn 和 overlap(给已跑过的段补 NAC, 不重跑 CP2K)")
+    pw.add_argument("--wfn-t", default=None, help="帧 t 的 PROJECT-RESTART.wfn")
+    pw.add_argument("--wfn-tdt", default=None, help="帧 t+dt 的 .wfn")
+    pw.add_argument("--overlap", default=None,
                     help="AO overlap: .npy(自己转好) 或 CP2K AO_MATRICES 打印文本。"
                          "单帧S(N×N, 原子只挪盒子) 或 合并体系S(2N×2N, 取非对角块作cross-time)")
     pw.add_argument("--dt", type=float, default=1.0, help="离子步 [fs]")
     pw.add_argument("--bmin", type=int, required=True, help="活性空间起始 MO(0基)")
     pw.add_argument("--bmax", type=int, required=True, help="活性空间结束 MO(0基,含)")
     pw.add_argument("--ispin", type=int, default=1)
-    pw.add_argument("--track", choices=["none", "perm"], default="perm",
-                    help="态跟踪: perm(默认)=Hungarian 最大匹配定置换(跨对累计, 修换序/交叉); none=按下标硬配(旧行为)")
+    pw.add_argument("--track", choices=["perm", "phase", "none"], default="perm",
+                    help="perm(默认)=重排+相位: Hungarian 换序+簇内 Procrustes+符号, 跨对累计; "
+                         "phase=不重排, 只修相位: 槽位=能带序号, 符号跨对累计; none=逐对独立, 不累计(旧行为)")
     pw.add_argument("--allow-window-off", action="store_true",
                     help="放行'活性窗没骑在占据前沿上'(只有研究非带边窗口时才该用, 如导带内热载流子弛豫)")
     pw.add_argument("--allow-incomplete", action="store_true",
@@ -2364,7 +2487,8 @@ def main():
     pw.add_argument("--terse", action="store_true", help="只打逐步必看的关键行(帧信息/自检数值/相位/NAC量级/写出文件); "
                      "省略对角健康检查的逐态详表(仍会算, 有问题时用不加--terse重跑单对看细节)")
     pw.add_argument("--degen-thresh", type=float, default=0.050,
-                    help="V3近简并判据[eV]: 仅在同一 V 或 C manifold 内聚类并做 Procrustes；永不跨 band gap。")
+                    help="简并簇判据: 能隙<该值(eV)的态归为一簇, 簇内做 Procrustes 子空间对齐。"
+                         "默认 0.050(=50 meV, 对应本项目已知的准简并危险区)")
     pw.add_argument("--no-procrustes", action="store_true",
                     help="关掉簇内 Procrustes(退回只有 Hungarian 置换 + 符号), 做对照用")
     pw.add_argument("--no-phase", action="store_true", help="跳过相位校正(raw, =Fortran normal); 不给则默认做相位校正(=nac.py phase_corr)")
@@ -2374,15 +2498,13 @@ def main():
     pcb.add_argument("--real-dir", required=True, help="realNNNN 所在目录")
     pcb.add_argument("--imin", type=int, required=True, help="起始编号(real%%04d 与 Ham 编号从此起)")
     pcb.add_argument("--outdir", default=None, help="Ham 输出目录(默认= real-dir)")
-    pcb.add_argument("--force-legacy", action="store_true",
-                     help="允许 legacy combine 覆盖 V3 Ham（通常不要用；会丢 G^T E G 实部非对角）")
 
     pm = sub.add_parser("build-merged", help="读两帧 out 坐标, 构造 96 原子合并体系算 cross-time S")
     pm.add_argument("--out-t", required=True, help="帧 t 的 CP2K out(需 MEDIUM 打印坐标)")
     pm.add_argument("--out-tdt", required=True, help="帧 t+dt 的 CP2K out")
     pm.add_argument("--ref-input", required=True, help="你的 input.inp(提取 basis/potential/KIND)")
-    pm.add_argument("--cell-choice", default="average", choices=["t", "tdt", "average"],
-                    help="合并体系用哪帧晶格(镜像求和用; 默认平均)")
+    pm.add_argument("--cell-choice", default="average", choices=["t", "tdt", "average", "frac"],
+                    help="合并体系用哪帧晶格(镜像求和用; 默认平均)。frac=平均胞, 且两帧原子都按分数坐标摆放(变胞时与坐标原点无关)")
     pm.add_argument("--cell-t", type=float, nargs=3, default=None, help="手动给帧t的ABC(out无CELL时)")
     pm.add_argument("--cell-tdt", type=float, nargs=3, default=None, help="手动给帧t+dt的ABC")
     pm.add_argument("--outdir", default="merged")
@@ -2529,6 +2651,7 @@ def main():
         cmd_wfn_nac(a)
     if a.cmd not in ("build-merged", "hvib", "overlap", "ipr", "check", "ot-diag", "popanal", "character", "vasp2cp2k", "combine", "wfn-nac", "cube-overlap", "cube-tdm"):
         print(CP2K_NOTE)
+
 
 if __name__ == "__main__":
     main()

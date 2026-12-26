@@ -140,8 +140,9 @@ CP2K 一次 SCF 只能有一个晶胞，所以不能直接"同时算两帧的基
 | 由 cross-time 重叠算 NAC | `nac_gaussian()` |
 | 合并体系构造（含最近镜像、晶胞选择） | `cmd_build_merged` |
 | 重叠矩阵健康检查（对角 $\lvert S_{ii}\rvert$ 应 ≈ 1） | `diag_overlap_health()` |
-| V/C 分块最大重叠指派（防止 VBM 与 CBM 误配） | `block_hungarian()` |
-| V/C 块间耦合的规范不变量 $\lVert\hbar d_{VC}\rVert_F$ | `vc_block_metrics()` |
+| 全窗口最大重叠指派及近简并簇旋转 | `wfn-nac --track perm`，拼接使用 `transport()` |
+| 保持能量排序且只校正符号 | `wfn-nac --track phase` |
+| 分段边界的规范传递 | `make_phase_bridge.py` 与 `cross_bridge()` |
 | 相位链式传播 / 修正 | `nq_compute_phases()`、`nq_correct_phases()` |
 | 二点 / 三点差分格式 | `nq_couplings_levine()`、`nq_couplings_3points()` |
 

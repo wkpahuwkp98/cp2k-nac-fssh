@@ -31,7 +31,7 @@ cp2k_gaussian_nac_parallel.py
   nq_correct_phases             (correct_phases)
   nq_track_unavoided_crossings  (track_unavoided_crossings)
   cmd_hvib                      (workflow_derivative_couplings 的后半段)
-  write_pyxaid_ham_v3           (write_hamiltonians)
+  cmd_hvib 中的 Ham 输出         (write_hamiltonians)
 
 所作修改
 --------
@@ -45,12 +45,12 @@ cp2k_gaussian_nac_parallel.py
 2. 依赖裁剪。移除了对 libint、qmflows 运行时及 PySCF 工作流调度层的依赖，
    上述函数改为纯 NumPy / SciPy 实现，可独立调用。
 
-3. 接口与数值约定。函数签名改为显式传入 S_cross 与时间步长；能量单位统一为 eV，
-   NAC 按 hbar * NAC 写入 Ham_*_im；新增活性空间窗口检查、V/C 分块 gauge 搬运
-   与 MO 相位链修正的封装。
+3. 接口与数值约定。函数签名改为显式传入 S_cross 与时间步长。cmd_hvib
+   保留以 eV 为单位的输出。wfn-nac 与分段拼接流程将哈密顿量写入 ham_ry，
+   单位为 Ry，虚部为负的 hbar 乘以导数耦合。
 
-4. 输出格式。write_pyxaid_ham_v3 在原 write_hamiltonians 的基础上增加了
-   pair 索引、metadata 与 V/C 分块诊断量。
+4. 态跟踪。支持全窗口最大重叠重排与仅校正符号两种方式。
+   多段计算利用边界帧轨道重叠传递相位和子空间旋转。
 
 许可
 ----
