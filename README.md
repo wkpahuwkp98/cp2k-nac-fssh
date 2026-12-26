@@ -13,6 +13,8 @@
 > 本文档在 **[allergicrosen.xyz/p/fssh](https://allergicrosen.xyz/p/fssh/)** 提供镜像站，内容与本仓库同步，国内网络可直接打开，无需任何代理。
 > 镜像站适合在线阅读；需要克隆代码或提 Issue 时仍请使用 GitHub。
 
+**[查看 NAC 对照图](cp2k/README.md)**，包括 CP2K 与 VASP 的带边和陷阱态耦合，以及变胞时三种晶格选择对跨帧重叠矩阵计算结果的影响。
+
 ## 内容概览
 
 正文见 **[FSSH.md](FSSH.md)**（GitHub 上可直接渲染，含公式与插图）。
