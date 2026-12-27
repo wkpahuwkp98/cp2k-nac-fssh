@@ -872,9 +872,7 @@ g_{k \to j}^{\text{CPA}} = g_{k \to j}^{\text{FSSH}} \times b_{k \to j}(t) \qqua
 
 2. FSSH 算法通过概率公式决定是否发生跳跃,即式 (44):
 
-    ```math
-    P_{j \to k} = -\frac{2\,\text{Re}(c_j^* c_k \, \mathbf{d}_{jk} \cdot \mathbf{v})}{|c_j|^2} \Delta t
-    ```
+    $`\displaystyle P_{j \to k} = -\frac{2\,\text{Re}(c_j^* c_k \, \mathbf{d}_{jk} \cdot \mathbf{v})}{|c_j|^2} \Delta t`$
 
     假设已经发生了跃迁,即由 $`j`$ 态跃迁到了 $`k`$ 态,但是电子波函数的系数并没有随之坍缩,而是继续连续演化。也就是说,系数 $`c_j`$ 和 $`c_k`$ 的数值不会发生突变,依然保留了跳跃前的数值,并继续平滑演变。这样会导致对于原子核部分来说系统已经完全处于跳跃后的 $`k`$ 态了,但是电子依然是 $`j`$ 态和 $`k`$ 态的混合态,违背了量子测量的坍缩原理(测量假设)。在使用上式计算概率时,通常会给 $`c_j`$ 一个极小值,这使得电子始终处于多态叠加的状态,而不是单一明确的状态,从而引入了非物理的过度相干。
 
@@ -918,40 +916,28 @@ g_{k \to j}^{\text{CPA}} = g_{k \to j}^{\text{FSSH}} \times b_{k \to j}(t) \qqua
 
 - 在和外界没有任何相互作用的孤立系统中,波函数的演化严格遵循含时薛定谔方程,即式 (2):
 
-    ```math
-    i\hbar \frac{\partial}{\partial t} |\psi(t)\rangle = \hat{H} |\psi(t)\rangle
-    ```
+    $`\displaystyle i\hbar \frac{\partial}{\partial t} |\psi(t)\rangle = \hat{H} |\psi(t)\rangle`$
 
 - 定义的时间演化算符 $`\hat{U}(t, t_0)`$ 作用在 $`|\psi(t_0)\rangle`$ 上能够把波函数从 $`t_0`$ 时刻转移到 $`t`$ 时刻,即:
 
-    ```math
-    |\psi(t)\rangle = \hat{U}(t, t_0) |\psi(t_0)\rangle
-    ```
+    $`\displaystyle |\psi(t)\rangle = \hat{U}(t, t_0) |\psi(t_0)\rangle`$
 
 - 需要注意的是,含时薛定谔方程是微分方程,描述的是波函数在某一时刻 $`t`$ 的变化率;而时间演化算符是积分形式,描述的是波函数到 $`t`$ 时刻会变成什么样子。特别在数值模拟中,我们已知初始状态 $`|\psi(t_0)\rangle`$ 以后,含时薛定谔方程告诉我们波函数如何变化,但时间演化算符才能直接计算出下一时刻的波函数 $`|\psi(t)\rangle`$。
 - 我们将时间演化算符代入含时薛定谔方程,得到:
 
-    ```math
-    i\hbar \frac{\partial}{\partial t} \left( \hat{U}(t, t_0) |\psi(t_0)\rangle \right) = \hat{H} \left( \hat{U}(t, t_0) |\psi(t_0)\rangle \right)
-    ```
+    $`\displaystyle i\hbar \frac{\partial}{\partial t} \left( \hat{U}(t, t_0) |\psi(t_0)\rangle \right) = \hat{H} \left( \hat{U}(t, t_0) |\psi(t_0)\rangle \right)`$
 
 - 此时,$`|\psi(t_0)\rangle`$ 与时间无关,两边可以直接把它约掉,得到算符的微分方程:
 
-    ```math
-    i\hbar \frac{d}{dt} \hat{U}(t, t_0) = \hat{H} \hat{U}(t, t_0)
-    ```
+    $`\displaystyle i\hbar \frac{d}{dt} \hat{U}(t, t_0) = \hat{H} \hat{U}(t, t_0)`$
 
 - 把常数移到右边可得:
 
-    ```math
-    \frac{d}{dt} \hat{U}(t, t_0) = -\frac{i}{\hbar} \hat{H} \hat{U}(t, t_0)
-    ```
+    $`\displaystyle \frac{d}{dt} \hat{U}(t, t_0) = -\frac{i}{\hbar} \hat{H} \hat{U}(t, t_0)`$
 
 - 算符 $`\hat{U}(t, t_0)`$ 在求导后等于它本身,因此其解为指数形式:
 
-    ```math
-    \hat{U}(t, t_0) = e^{-i\hat{H}(t - t_0)/\hbar}
-    ```
+    $`\displaystyle \hat{U}(t, t_0) = e^{-i\hat{H}(t - t_0)/\hbar}`$
 
 - 时间演化算符属于幺正算符,即 $`\hat{U}^\dagger \hat{U} = \hat{U} \hat{U}^\dagger = \hat{I}`$(其中 $`\hat{I}`$ 为单位算符)。将时间演化算符作用在波函数上以后,只改变波函数的相位而不改变模长。这种演化会长时间保持系统的相干性。因此,我们需要在时间演化算符作用下让波函数在有相干性的动力学过程中发生演化,再由退相干算符介入打破相干性,从而实现退相干。
 
@@ -959,29 +945,19 @@ g_{k \to j}^{\text{CPA}} = g_{k \to j}^{\text{FSSH}} \times b_{k \to j}(t) \qqua
 
 - 退相干算符 $`\hat{L}_k(t)`$ 是一个随机算符,其具体形式取决于一个均匀分布的随机数 $`\zeta \in [0, 1]`$ 与当前量子态在态 $`k`$ 上的概率 $`|c_k|^2`$ 的比较结果,定义如下:
 
-    ```math
-    \hat{L}_k(t) =
-        \begin{cases}
-        \dfrac{\hat{P}_k}{\|\hat{P}_k |\psi\rangle\|}, & \text{若 } \zeta \le |c_k|^2 \;(\text{坍缩到态 } k) \\[6pt]
-        \dfrac{\hat{I} - \hat{P}_k}{\|(\hat{I} - \hat{P}_k) |\psi\rangle\|}, & \text{若 } \zeta > |c_k|^2 \;(\text{将态 } k \text{ 投影出去})
-        \end{cases}
-    ```
+    $`\displaystyle \hat{L}_k(t) = \begin{cases} \dfrac{\hat{P}_k}{\|\hat{P}_k |\psi\rangle\|}, & \text{若 } \zeta \le |c_k|^2 \;(\text{坍缩到态 } k) \\[6pt] \dfrac{\hat{I} - \hat{P}_k}{\|(\hat{I} - \hat{P}_k) |\psi\rangle\|}, & \text{若 } \zeta > |c_k|^2 \;(\text{将态 } k \text{ 投影出去}) \end{cases}`$
 
 - 其中 $`\hat{P}_k = |\phi_k\rangle\langle\phi_k|`$ 是向绝热基态 $`k`$ 的投影算符。分母为归一化因子,确保作用后波函数的模长为 1。
 - 在之前的推导中,我们提到过需要将态进行投影从而得到某个态的系数变化率。但是这里我们需要的是演化后的一个新的态,而不是数值,因此需要使用投影算符 $`\hat{P}_k = |\phi_k\rangle\langle\phi_k|`$ 作用在一个态上以产生一个新的态。
 - 例如,假设 $`|\psi\rangle = c_1 |\phi_1\rangle + c_2 |\phi_2\rangle`$,将投影算符 $`\hat{P}_1 = |\phi_1\rangle\langle\phi_1|`$ 作用在上面:
 
-    ```math
-    \hat{P}_1 |\psi\rangle = (|\phi_1\rangle\langle\phi_1|) |\psi\rangle = c_1 |\phi_1\rangle
-    ```
+    $`\displaystyle \hat{P}_1 |\psi\rangle = (|\phi_1\rangle\langle\phi_1|) |\psi\rangle = c_1 |\phi_1\rangle`$
 
     这样我们就通过投影算符得到了一个新的波函数,这个波函数保留了原来的振幅信息 $`c_1`$,但方向被强行改变到了基函数 $`|\phi_1\rangle`$ 的方向上。这正是"波函数坍缩"的数学定义。
 
 - 但是随之而来的问题是,在投影到 $`|\phi_1\rangle`$ 方向之后,概率不再守恒。例如波函数为 $`|\psi\rangle = 0.6|\phi_1\rangle + 0.8|\phi_2\rangle`$,此时总概率为 $`|0.6|^2 + |0.8|^2 = 1`$;在不归一化的情况下使用投影算符 $`\hat{P}_1`$ 后:
 
-    ```math
-    \hat{P}_1 |\psi\rangle = 0.6|\phi_1\rangle
-    ```
+    $`\displaystyle \hat{P}_1 |\psi\rangle = 0.6|\phi_1\rangle`$
 
     此时新波函数的模长平方是 $`|0.6|^2 = 0.36`$,这意味着粒子只剩下 $`36\%`$ 的概率存在,另外 $`64\%`$ 凭空消失。因此除以模长 $`0.6`$ 进行归一化后,才能使得新波函数在 $`|\phi_1\rangle`$ 上的概率为 1。
 
